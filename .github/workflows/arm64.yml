@@ -1,0 +1,174 @@
+# Runs the arm64 backend on real hardware (docs/arm64.md): the test suites on Linux,
+# where they otherwise only run under emulation, and on Windows, and the benchmarks on
+# Linux and on Apple Silicon. macOS's own test suites are in macos.yml.
+name: arm64
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: arm64-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: test (Linux, ${{ matrix.name }})
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: guard pages
+            guard: ""
+          - name: explicit checks
+            guard: "0"
+    env:
+      MAX_GUARD_PAGES: ${{ matrix.guard }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+          cache-dependency-path: |
+            go.sum
+            test/go.sum
+      - name: Machine
+        run: |
+          uname -m
+          lscpu | head -20
+          getconf PAGESIZE
+          go version
+      - name: Fetch the specification and WASI test suites
+        working-directory: test
+        env:
+          MAX_GUARD_PAGES: ""
+        run: go generate ./spectest ./wasitest
+      - name: Vet
+        run: |
+          go vet ./...
+          cd test && go vet ./...
+      - name: Guard pages are installed
+        if: matrix.guard == ''
+        run: go test ./rt -run TestGuardPagesInstalled -count=1 -v
+      - name: Test the runtime
+        run: go test ./... -count=1 -timeout 30m
+      - name: Test the suites
+        working-directory: test
+        run: go test ./... -count=1 -timeout 45m
+      - name: Test with clobbered registers poisoned and zero extension checked
+        working-directory: test
+        env:
+          MAX_DEBUG_POISON_CLOBBERS: "1"
+          MAX_DEBUG_ZERO_EXT: "1"
+        run: go test ./spectest ./integration ./differential -count=1 -timeout 45m
+      - name: Test with every function compiled as a large one
+        working-directory: test
+        env:
+          MAX_DEBUG_FAR_BRANCHES: "1"
+        run: go test ./spectest ./integration ./differential -count=1 -timeout 45m
+      - name: Test under the race detector
+        run: |
+          go test -race ./rt ./internal/vm ./wasi -count=1 -timeout 30m
+          cd test && go test -race ./integration ./wasitest -count=1 -timeout 45m
+
+  # Windows on arm64 (docs/arm64.md): the same suites, on its own exception handler
+  # and cache flush.
+  windows:
+    name: test (Windows, ${{ matrix.name }})
+    runs-on: windows-11-arm
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: guard pages
+            guard: ""
+          - name: explicit checks
+            guard: "0"
+    env:
+      MAX_GUARD_PAGES: ${{ matrix.guard }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+          cache-dependency-path: |
+            go.sum
+            test/go.sum
+      - name: Machine
+        run: |
+          uname -a
+          go version
+          # An amd64 Go would run under emulation and test the wrong backend.
+          test "$(go env GOARCH)" = arm64
+      - name: Fetch the specification and WASI test suites
+        working-directory: test
+        env:
+          MAX_GUARD_PAGES: ""
+        run: go generate ./spectest ./wasitest
+      - name: Vet
+        run: |
+          go vet ./...
+          cd test && go vet ./...
+      - name: Guard pages are installed
+        if: matrix.guard == ''
+        run: go test ./rt -run TestGuardPagesInstalled -count=1 -v
+      - name: Test the runtime
+        run: go test ./... -count=1 -timeout 30m
+      - name: Test the suites
+        working-directory: test
+        run: go test ./... -count=1 -timeout 45m
+
+  bench:
+    name: bench (${{ matrix.cpu }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04-arm
+            cpu: Linux
+          - runner: macos-15
+            cpu: Apple Silicon
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+          cache-dependency-path: |
+            go.sum
+            benchmark/go.sum
+      - name: Machine
+        run: |
+          uname -a
+          go version
+      # Max beside wazero's compiler, Go and C on the same small functions.
+      - name: Micro-benchmarks
+        working-directory: benchmark
+        run: go test -run '^$' -bench . -benchtime 300ms -count 1 -timeout 20m
+      # QuickJS, whole runs: the same scripts as benchmark/bench-qjs.ps1. Each is run three times.
+      - name: QuickJS
+        run: |
+          go build -o max-cli ./cmd/max
+          run() {
+            echo "== $1"
+            for i in 1 2 3; do
+              /usr/bin/time -p ./max-cli run examples/qjs.wasm -- -e "$2" 2>&1 | grep -E 'real|=' | tr '\n' ' '
+              echo
+            done
+          }
+          run "startup" "console.log('n=', 1)"
+          run "fib(35)" "function fib(n){return n<2?n:fib(n-1)+fib(n-2)} console.log('fib(35)=', fib(35))"
+          run "sieve(2M)" "function sieve(n){let a=new Uint8Array(n);for(let i=2;i*i<n;i++)if(!a[i])for(let j=i*i;j<n;j+=i)a[j]=1;let c=0;for(let i=2;i<n;i++)if(!a[i])c++;return c} console.log('primes=', sieve(2000000))"
+          run "sort(50k)" "let a=[];for(let i=0;i<50000;i++)a.push(Math.sin(i));a.sort((x,y)=>x-y); console.log('len=', a.length)"

@@ -1,0 +1,95 @@
+# Runs the test suites on macOS, on an Intel processor and on Apple Silicon: once as
+# macOS runs by default, with guard pages (docs/guard_pages.md), and once with explicit
+# bounds checks.
+name: macOS
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: macos-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: test (${{ matrix.cpu }}, ${{ matrix.name }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-15-intel, macos-15]
+        name: [guard pages, explicit checks]
+        include:
+          - runner: macos-15-intel
+            cpu: Intel
+          - runner: macos-15
+            cpu: Apple Silicon
+          - name: guard pages
+            guard: ""
+          - name: explicit checks
+            guard: "0"
+    env:
+      MAX_GUARD_PAGES: ${{ matrix.guard }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+          cache-dependency-path: |
+            go.sum
+            test/go.sum
+      - name: Machine
+        run: |
+          uname -m
+          sw_vers
+          go version
+      - name: Fetch the specification and WASI test suites
+        working-directory: test
+        env:
+          MAX_GUARD_PAGES: ""
+        run: go generate ./spectest ./wasitest
+      - name: Vet
+        run: |
+          go vet ./...
+          cd test && go vet ./...
+      - name: Guard pages are installed
+        if: matrix.guard == ''
+        run: go test ./rt -run TestGuardPagesInstalled -count=1 -v
+      - name: Test the runtime
+        run: go test ./... -count=1 -timeout 30m
+      - name: Test the suites
+        working-directory: test
+        run: go test ./... -count=1 -timeout 45m
+      # A program built with the hardened runtime (a notarized app) is restricted in
+      # how it makes memory executable. This reports what Max needs there, and fails
+      # only if the entitlement docs/arm64.md names stops being enough.
+      - name: Hardened runtime
+        if: matrix.guard == ''
+        run: |
+          go build -o max-cli ./cmd/max
+          plist() {
+            printf '<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n<plist version="1.0"><dict><key>%s</key><true/></dict></plist>\n' "$1" > "$2"
+          }
+          plist com.apple.security.cs.allow-unsigned-executable-memory unsigned.plist
+          plist com.apple.security.cs.allow-jit jit.plist
+          try() {
+            name=$1; shift
+            cp max-cli max-hardened
+            codesign -f -s - -o runtime "$@" max-hardened
+            if ./max-hardened run examples/qjs.wasm -- -e "console.log('ran')"; then
+              echo "RESULT $name: runs"
+            else
+              echo "RESULT $name: fails"
+              return 1
+            fi
+          }
+          try "hardened, no entitlement" || true
+          try "hardened, allow-jit" --entitlements jit.plist || true
+          try "hardened, allow-unsigned-executable-memory" --entitlements unsigned.plist

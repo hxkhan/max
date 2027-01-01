@@ -1,0 +1,17 @@
+---
+// The site's sections, as links to each one's first page.
+import { sections } from '../../nav.mjs';
+
+const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
+const tabs = sections.map((section) => ({
+  name: section.name,
+  href: `${base}${section.id}/${section.groups[0].pages[0].slug}/`,
+  active: Astro.url.pathname.startsWith(`${base}${section.id}/`),
+}));
+---
+
+<nav class="tabs" aria-label="Sections">
+  {tabs.map((tab) => (
+    <a href={tab.href} class:list={{ active: tab.active }} aria-current={tab.active ? 'true' : undefined}>{tab.name}</a>
+  ))}
+</nav>

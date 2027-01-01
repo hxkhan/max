@@ -1,0 +1,21 @@
+{
+  "name": "max-site",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "social": "node scripts/social.mjs",
+    "sync": "node scripts/sync.mjs",
+    "dev": "node scripts/sync.mjs && astro dev",
+    "build": "node scripts/sync.mjs && astro build",
+    "preview": "astro preview"
+  },
+  "dependencies": {
+    "@astrojs/starlight": "^0.43.4",
+    "@fontsource-variable/inter": "^6.0.3",
+    "@fontsource/jetbrains-mono": "^6.0.3",
+    "astro": "^7.5.8",
+    "astro-mermaid": "^2.2.2",
+    "mermaid": "^12.4.1",
+    "sharp": "^0.35.6"
+  }
+}
