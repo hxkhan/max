@@ -1,0 +1,11 @@
+*.o
+*.exe
+
+# Official WebAssembly spec testsuite testdata (fetched via `go generate ./test/spectest`)
+test/spectest/testdata/
+
+# Official WASI testsuite testdata (fetched via `go generate ./test/wasitest`)
+test/wasitest/testdata/
+
+# maxbench results (machine-specific)
+maxbench-*.txt

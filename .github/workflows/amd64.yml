@@ -1,0 +1,150 @@
+# Runs the amd64 backend's test suites on Linux and on Windows: once as each runs by
+# default, with guard pages (docs/guard_pages.md), and once with explicit bounds
+# checks. macOS on amd64 is in macos.yml, and arm64 in arm64.yml.
+name: amd64
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: amd64-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: test (Linux, ${{ matrix.name }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: guard pages
+            guard: ""
+          - name: explicit checks
+            guard: "0"
+    env:
+      MAX_GUARD_PAGES: ${{ matrix.guard }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+          cache-dependency-path: |
+            go.sum
+            test/go.sum
+      - name: Machine
+        run: |
+          uname -m
+          lscpu | head -20
+          go version
+          test "$(go env GOARCH)" = amd64
+      - name: Fetch the specification and WASI test suites
+        working-directory: test
+        env:
+          MAX_GUARD_PAGES: ""
+        run: go generate ./spectest ./wasitest
+      - name: Vet
+        run: |
+          go vet ./...
+          cd test && go vet ./...
+      - name: Guard pages are installed
+        if: matrix.guard == ''
+        run: go test ./rt -run TestGuardPagesInstalled -count=1 -v
+      - name: Fault depth
+        if: matrix.guard == ''
+        shell: bash
+        run: |
+          # How much stack a fault uses on this machine, published as a notice.
+          go test ./rt -run TestFaultDepth -count=1 -v > fault-depth.txt || { cat fault-depth.txt; exit 1; }
+          cat fault-depth.txt
+          sed -n 's/.*\(fault depth: .*\)/::notice title=Fault depth::\1/p' fault-depth.txt
+      - name: Test the runtime
+        run: go test ./... -count=1 -timeout 30m
+      - name: Test the suites
+        working-directory: test
+        run: go test ./... -count=1 -timeout 45m
+      - name: Test with clobbered registers poisoned
+        working-directory: test
+        env:
+          MAX_DEBUG_POISON_CLOBBERS: "1"
+        run: go test ./spectest ./integration ./differential -count=1 -timeout 45m
+      - name: Test under the race detector
+        run: |
+          go test -race ./rt ./internal/vm ./wasi -count=1 -timeout 30m
+          cd test && go test -race ./integration ./wasitest -count=1 -timeout 45m
+      # The benchmarks and the ahead-of-time example are modules of their own
+      # (go.work): they must at least build, and the benchmarks run once each.
+      - name: Build the other modules
+        if: matrix.guard == ''
+        run: |
+          (cd benchmark && go vet ./... && go test -run '^$' -bench . -benchtime 1x -count 1 -timeout 20m)
+          (cd examples/aot && go generate && go build -o aotexample . && test "$(./aotexample -e 'console.log(6 * 7)')" = 42)
+
+  # Windows on amd64: the same suites, on its own exception handler.
+  windows:
+    name: test (Windows, ${{ matrix.name }})
+    runs-on: windows-2025
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: guard pages
+            guard: ""
+          - name: explicit checks
+            guard: "0"
+    env:
+      MAX_GUARD_PAGES: ${{ matrix.guard }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+          cache-dependency-path: |
+            go.sum
+            test/go.sum
+      - name: Machine
+        run: |
+          uname -a
+          go version
+          test "$(go env GOARCH)" = amd64
+      - name: Fetch the specification and WASI test suites
+        working-directory: test
+        env:
+          MAX_GUARD_PAGES: ""
+        run: go generate ./spectest ./wasitest
+      - name: Vet
+        run: |
+          go vet ./...
+          cd test && go vet ./...
+      - name: Guard pages are installed
+        if: matrix.guard == ''
+        run: go test ./rt -run TestGuardPagesInstalled -count=1 -v
+      - name: Fault depth
+        if: matrix.guard == ''
+        shell: bash
+        run: |
+          # How much stack a fault uses on this machine, published as a notice.
+          go test ./rt -run TestFaultDepth -count=1 -v > fault-depth.txt || { cat fault-depth.txt; exit 1; }
+          cat fault-depth.txt
+          sed -n 's/.*\(fault depth: .*\)/::notice title=Fault depth::\1/p' fault-depth.txt
+      - name: Test the runtime
+        run: go test ./... -count=1 -timeout 30m
+      - name: Test the suites
+        working-directory: test
+        run: go test ./... -count=1 -timeout 45m
+      - name: Test with clobbered registers poisoned
+        working-directory: test
+        env:
+          MAX_DEBUG_POISON_CLOBBERS: "1"
+        run: go test ./spectest ./integration ./differential -count=1 -timeout 45m

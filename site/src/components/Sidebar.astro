@@ -1,0 +1,9 @@
+---
+// On a narrow screen the header has no room for the section tabs, so the menu
+// opens with them, above the pages of the section being read.
+import Default from '@astrojs/starlight/components/Sidebar.astro';
+import Tabs from './Tabs.astro';
+---
+
+<div class="menu-tabs"><Tabs /></div>
+<Default><slot /></Default>

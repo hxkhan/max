@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 640" width="1280" height="640" role="img" aria-label="Max: a WebAssembly runtime for Go">
+  <!-- The share image for links to the repository and the website. scripts/social.mjs
+       in site/ renders it to social.png. The fonts are ones Windows has. -->
+  <rect width="1280" height="640" fill="#121212"/>
+  <rect y="632" width="1280" height="8" fill="#f0562e"/>
+
+  <!-- The logo and the name -->
+  <g transform="translate(80 72) scale(0.3125)">
+    <g transform="translate(0 17)" fill="none" stroke-width="28">
+      <path d="M51.8 180A88 88 0 1 1 210.7 105.9" stroke="#2f81f7"/>
+      <path d="M215.1 123.8A88 88 0 0 1 204.2 180" stroke="#f0562e"/>
+      <path d="M123.9 151.5L132.1 120.5L191.8 153.1z" fill="#f0562e"/>
+      <circle cx="128" cy="136" r="20" fill="#f0562e"/>
+    </g>
+  </g>
+  <text x="176" y="130" font-family="Segoe UI, Inter, sans-serif" font-weight="700" font-size="52" fill="#ededed">Max</text>
+
+  <!-- The claim -->
+  <g font-family="Segoe UI, Inter, sans-serif" font-weight="700" font-size="60" fill="#ffffff">
+    <text x="80" y="262">Call WebAssembly</text>
+    <text x="80" y="334">from Go in</text>
+    <text x="80" y="406">7 nanoseconds.</text>
+  </g>
+  <g font-family="Segoe UI, Inter, sans-serif" font-size="25" fill="#a3a3a3">
+    <text x="80" y="468">A WebAssembly runtime for Go that compiles</text>
+    <text x="80" y="502">to native code. No cgo.</text>
+  </g>
+  <text x="80" y="572" font-family="Cascadia Mono, Consolas, monospace" font-size="24" fill="#f0562e">max.hxkhan.dev</text>
+
+  <!-- The cost of a call -->
+  <rect x="700" y="150" width="500" height="352" rx="14" fill="#1c1c1c" stroke="#303030" stroke-width="2"/>
+  <text x="736" y="204" font-family="Segoe UI, Inter, sans-serif" font-size="21" fill="#a3a3a3">One call of add(a, b), in nanoseconds</text>
+  <g font-family="Cascadia Mono, Consolas, monospace" font-size="24">
+    <text x="736" y="262" fill="#ffffff" font-weight="700">Max</text>
+    <text x="1164" y="262" fill="#ffffff" font-weight="700" text-anchor="end">7.5</text>
+    <rect x="736" y="276" width="428" height="14" rx="7" fill="#2a2a2a"/>
+    <rect x="736" y="276" width="89" height="14" rx="7" fill="#f0562e"/>
+
+    <text x="736" y="346" fill="#c6c6c6">wazero</text>
+    <text x="1164" y="346" fill="#c6c6c6" text-anchor="end">33.2</text>
+    <rect x="736" y="360" width="428" height="14" rx="7" fill="#2a2a2a"/>
+    <rect x="736" y="360" width="394" height="14" rx="7" fill="#6b6b6b"/>
+
+    <text x="736" y="430" fill="#c6c6c6">cgo</text>
+    <text x="1164" y="430" fill="#c6c6c6" text-anchor="end">36.1</text>
+    <rect x="736" y="444" width="428" height="14" rx="7" fill="#2a2a2a"/>
+    <rect x="736" y="444" width="428" height="14" rx="7" fill="#6b6b6b"/>
+  </g>
+</svg>

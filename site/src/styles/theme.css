@@ -1,0 +1,231 @@
+/* Max's colours and type on top of Starlight's theme. */
+:root {
+  --sl-font: 'Inter Variable', Inter, system-ui, sans-serif;
+  --sl-font-mono: 'JetBrains Mono', ui-monospace, Consolas, monospace;
+  --max-orange: #f0562e;
+  --sl-content-width: 46rem;
+}
+
+/* Dark: neutral greys, with no blue in them. */
+:root {
+  --sl-color-accent-low: #3d1608;
+  --sl-color-accent: #d9481f;
+  --sl-color-accent-high: #ffb59f;
+  --sl-color-white: #ffffff;
+  --sl-color-gray-1: #ededed;
+  --sl-color-gray-2: #c6c6c6;
+  --sl-color-gray-3: #a3a3a3;
+  --sl-color-gray-4: #5e5e5e;
+  --sl-color-gray-5: #303030;
+  --sl-color-gray-6: #1c1c1c;
+  --sl-color-black: #121212;
+  --sl-color-text-accent: #8ab4ff;
+}
+
+/* Light */
+:root[data-theme='light'] {
+  --sl-color-accent-low: #fde4da;
+  --sl-color-accent: #b33a16;
+  --sl-color-accent-high: #6e2108;
+  --sl-color-white: #14171c;
+  --sl-color-gray-1: #2c313a;
+  --sl-color-gray-2: #4a515c;
+  --sl-color-gray-3: #5d6470;
+  --sl-color-gray-4: #9aa3b0;
+  --sl-color-gray-5: #dcdfe5;
+  --sl-color-gray-6: #f4f5f7;
+  --sl-color-gray-7: #f8f9fa;
+  --sl-color-black: #ffffff;
+  --sl-color-text-accent: #1f4fbf;
+}
+
+/* Header: the section tabs sit beside the name. */
+.title-wrapper {
+  display: flex;
+  align-items: center;
+  gap: 1.75rem;
+}
+.tabs {
+  display: flex;
+  gap: 1.4rem;
+  font-size: var(--sl-text-sm);
+  font-weight: 500;
+}
+.tabs a {
+  color: var(--sl-color-gray-2);
+  text-decoration: none;
+  padding: 0.25rem 0 0.15rem;
+  border-bottom: 2px solid transparent;
+  white-space: nowrap;
+}
+.tabs a:hover {
+  color: var(--sl-color-white);
+}
+.tabs a.active {
+  color: var(--sl-color-white);
+  border-bottom-color: var(--max-orange);
+}
+.header-tabs {
+  display: none;
+}
+@media (min-width: 50rem) {
+  .header-tabs {
+    display: block;
+  }
+  .menu-tabs {
+    display: none;
+  }
+}
+
+/* Narrow screens, in the menu: the sections are four buttons above the pages of
+   the one being read. */
+.menu-tabs .tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.5rem;
+  margin-bottom: 1.25rem;
+  padding-bottom: 1.25rem;
+  border-bottom: 1px solid var(--sl-color-gray-5);
+  font-size: var(--sl-text-base);
+}
+.menu-tabs .tabs a {
+  padding: 0.6rem 0.75rem;
+  border: 1px solid var(--sl-color-gray-5);
+  border-radius: 0.5rem;
+  text-align: center;
+}
+.menu-tabs .tabs a.active {
+  border-color: var(--max-orange);
+  background: var(--sl-color-accent-low);
+}
+.mobile-preferences {
+  margin-top: 1rem;
+}
+/* The GitHub link says what it is. */
+.mobile-preferences .social-icons a {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--sl-color-gray-2);
+  text-decoration: none;
+  font-size: var(--sl-text-sm);
+}
+.mobile-preferences .social-icons a::after {
+  content: 'GitHub';
+}
+
+/* Narrow screens, on a page with no menu (the front page): the header gains a
+   second row for the sections, and keeps the GitHub link and the theme toggle. */
+@media (max-width: 49.99rem) {
+  :root:not([data-has-sidebar]) {
+    --sl-nav-height: 6.25rem;
+  }
+  :root:not([data-has-sidebar]) header.header {
+    padding-bottom: calc(var(--sl-nav-pad-y) + 2.75rem);
+  }
+  :root:not([data-has-sidebar]) header.header .title-wrapper {
+    overflow: visible;
+    margin-inline-end: auto;
+  }
+  /* The logo is sized from the header's height, which is now two rows. */
+  :root:not([data-has-sidebar]) header.header .site-title img {
+    height: 2rem;
+  }
+  :root:not([data-has-sidebar]) header.header .right-group {
+    display: flex;
+  }
+  :root:not([data-has-sidebar]) .header-tabs {
+    display: flex;
+    align-items: center;
+    position: absolute;
+    inset-inline: 0;
+    bottom: 0;
+    height: 2.75rem;
+    padding-inline: var(--sl-nav-pad-x);
+    border-top: 1px solid var(--sl-color-hairline-shade);
+  }
+  :root:not([data-has-sidebar]) .header-tabs .tabs {
+    width: 100%;
+    justify-content: space-between;
+    gap: 0.5rem;
+  }
+}
+
+/* Side panel: the page being read carries the orange rule. */
+.sidebar-content a[aria-current='page'],
+.sidebar-content a[aria-current='page']:hover,
+.sidebar-content a[aria-current='page']:focus {
+  background: transparent;
+  color: var(--sl-color-white);
+  font-weight: 600;
+  border-inline-start: 2px solid var(--max-orange);
+  border-radius: 0;
+}
+.sidebar-content .group-label .large,
+.sidebar-content summary .large {
+  font-size: var(--sl-text-xs);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--sl-color-gray-3);
+}
+
+/* Tables span the column and scroll when they are too wide. */
+.sl-markdown-content table {
+  width: 100%;
+  font-size: var(--sl-text-sm);
+}
+.sl-markdown-content th {
+  white-space: nowrap;
+}
+
+/* Code shows the characters that were typed: != stays !=. */
+code,
+pre,
+.expressive-code {
+  font-variant-ligatures: none;
+}
+
+/* The site's name is in the text colour, not the accent. */
+.site-title {
+  color: var(--sl-color-white);
+}
+
+/* One centred frame holds the header, the side panel, the text and the list of
+   headings, so that nothing hugs the edge of a wide window and the header sits
+   in the same place on every page. */
+:root {
+  --max-frame: 80rem;
+  --max-gutter: max(0px, calc((100% - var(--max-frame)) / 2));
+}
+header.header > .header {
+  max-width: calc(var(--max-frame) - 2 * var(--sl-nav-pad-x));
+  margin-inline: auto;
+}
+@media (min-width: 50rem) {
+  :root {
+    --sl-sidebar-width: 16rem;
+  }
+  .sidebar-pane {
+    inset-inline-start: var(--max-gutter);
+    background-color: var(--sl-color-black);
+  }
+  [data-has-sidebar] .main-frame {
+    padding-inline-start: calc(var(--max-gutter) + var(--sl-content-inline-start));
+    padding-inline-end: var(--max-gutter);
+  }
+}
+
+/* Search: a compact box on the right, beside the GitHub link and the theme
+   toggle, instead of a wide one in the middle of the header. */
+@media (min-width: 50rem) {
+  header.header > .header {
+    grid-template-columns: auto 1fr auto;
+  }
+  header.header > .header > :nth-child(2) {
+    justify-content: flex-end;
+  }
+  header.header site-search button[data-open-modal] {
+    max-width: 13.5rem;
+  }
+}
