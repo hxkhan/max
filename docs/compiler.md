@@ -79,6 +79,7 @@ A backend compiles one `ir.Func` within its `CompileContext`: it allocates regis
 | `DisablePeepholeForwarding` | Do not reuse the value the previous instruction left in `%RAX` (amd64) |
 | `DisableIdentityMoveElim` | Emit a move whose destination slot is its own source instead of dropping it (amd64) |
 | `DisableSIBFusion` | Emit each instruction of a pair on its own instead of both as one (see [Pair fusion](optimizations.md#pair-fusion)) |
+| `DisableCondMoves` | Emit every select as a branch instead of a conditional move (see [Conditional moves](optimizations.md#conditional-moves)) |
 | `DisableJumpTables` | Lower `InstJumpTable` to a sequence of compares and branches instead of an inline table of addresses (amd64) |
 | `DisableColdTrapSinking` | Emit a trap stub per use instead of one per trap code in a function (amd64) |
 | `DisableDirectRecursionJumps` | Reach the function itself through a relocated call, like any other function of the module, instead of a direct branch to its own start |

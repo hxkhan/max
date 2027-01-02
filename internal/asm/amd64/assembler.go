@@ -204,6 +204,40 @@ func (a *Assembler) Jnp(labelID int64) {
 	a.pushJcc(jnp8op, labelID)
 }
 
+// Cond is a condition of the flags: the low four bits of a jcc's, setcc's or cmovcc's opcode.
+type Cond uint8
+
+const (
+	CondB  Cond = 0x2 // unsigned <
+	CondAE Cond = 0x3
+	CondE  Cond = 0x4
+	CondNE Cond = 0x5
+	CondBE Cond = 0x6
+	CondA  Cond = 0x7
+	CondL  Cond = 0xC // signed <
+	CondGE Cond = 0xD
+	CondLE Cond = 0xE
+	CondG  Cond = 0xF
+)
+
+// Invert returns the condition that holds when c does not.
+func (c Cond) Invert() Cond { return c ^ 1 }
+
+// Jcc emits a jump to a label if c holds.
+func (a *Assembler) Jcc(c Cond, labelID int64) {
+	a.pushJcc(0x70|uint8(c), labelID)
+}
+
+// CmovRegReg emits dstreg = srcreg if c holds. With w64 false it copies the low 32 bits
+// and, whether c holds or not, clears the upper half of dstreg.
+func (a *Assembler) CmovRegReg(w64 bool, c Cond, srcreg, dstreg uint8) {
+	flags := flag0F | flagModRM
+	if w64 {
+		flags |= flagRexW
+	}
+	a.push(instruction{opcode: 0x40 | uint8(c), reg1: dstreg, reg2: srcreg, flags: flags})
+}
+
 func (a *Assembler) SetccReg(op uint8, reg uint8) {
 	a.push(instruction{
 		opcode: op,

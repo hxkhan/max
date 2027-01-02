@@ -256,8 +256,8 @@ func $mem_sum(r0: i32, r1: i32) -> (i64)  [slots: 6, instructions: 11]
 | Flag | Purpose |
 | :--- | :--- |
 | `-raw` | Print each function as a numbered list of instructions, without labels |
-| `-no-opt` | Turn off the three IR-level optimizations below |
-| `-no-inline`, `-no-recursive-inline`, `-no-slot-reuse` | As under [compiler flags](#compiler-diagnostic-flags) |
+| `-no-opt` | Turn off the five IR-level optimizations below |
+| `-no-inline`, `-no-recursive-inline`, `-no-bulk-loops`, `-no-slot-reuse`, `-no-trap-sinking` | As under [compiler flags](#compiler-diagnostic-flags) |
 | `-file`, `-func` | The module and the function, in place of the positional arguments |
 
 These are all the flags `ir` has: the other compiler flags act on machine code and are refused.
@@ -310,21 +310,23 @@ The image is compiled for the architecture `max` runs on. It runs only with the 
 
 ## Compiler diagnostic flags
 
-`run`, `bench`, `asm` and `compile` take a flag for each of the compiler's switches, to turn one optimization or mechanism off. `ir` takes the four that act on the IR, and `stats` takes none. The amd64 backend implements every switch; the arm64 backend does not have the optimizations that five of them turn off, and those flags change nothing there.
+`run`, `bench`, `asm` and `compile` take a flag for each of the compiler's switches, to turn one optimization or mechanism off. `ir` takes the five that act on the IR, and `stats` takes none. The amd64 backend implements every switch; the arm64 backend does not have the optimizations that three of them turn off, and those flags change nothing there.
 
 | Flag | `Config` field | Purpose | arm64 |
 | :--- | :--- | :--- | :---: |
 | **`-no-opt`** | `NoOptConfig()` | Turn on every switch below | |
 | **`-no-regalloc`** | `DisableRegAlloc` | Disable register allocation (keep every value in its slot on the virtual stack) | yes |
 | **`-no-sib`** | `DisableSIBFusion` | Emit each instruction of a pair on its own, such as a shift and the add that reads it (see [Pair fusion](optimizations.md#pair-fusion)) | yes |
+| **`-no-cond-move`** | `DisableCondMoves` | Compile `select` to a branch instead of a conditional move (see [Conditional moves](optimizations.md#conditional-moves)) | yes |
 | **`-no-inline`** | `DisableInlining` | Disable leaf function inlining | yes |
-| **`-no-recursive-inline`** | `DisableRecursiveInlining` | Disable 1-level recursive unrolling | yes |
+| **`-no-recursive-inline`** | `DisableRecursiveInlining` | Disable recursive unrolling | yes |
+| **`-no-bulk-loops`** | `DisableBulkLoops` | Leave loops that fill or copy memory byte by byte as they are (see [Byte loops](optimizations.md#byte-loops)) | yes |
 | **`-no-slot-reuse`** | `DisableSlotReuse` | Disable virtual stack frame slot compression | yes |
 | **`-no-peephole`** | `DisablePeepholeForwarding` | Disable RAX forwarding across adjacent instructions | no effect |
 | **`-no-identity-move`** | `DisableIdentityMoveElim` | Disable identity move elimination | no effect |
 | **`-no-jump-table`** | `DisableJumpTables` | Disable hardware indirect jump tables | no effect |
 | **`-no-direct-recursion`** | `DisableDirectRecursionJumps` | Disable direct jumps for recursive calls | yes |
-| **`-no-trap-sinking`** | `DisableColdTrapSinking` | Disable shared cold trap handler deduplication | no effect |
+| **`-no-trap-sinking`** | `DisableColdTrapSinking` | Give every trap its own handler instead of one per function (see [Cold trap sinking](optimizations.md#straight-line-fallthrough-and-cold-trap-sinking)) | only `unreachable` |
 | **`-no-guard-pages`** | `DisableGuardPages` | Keep an explicit bounds check on every memory access (see [guard_pages.md](guard_pages.md)) | yes |
 | **`-no-preempt`** | `DisablePreemption` | Leave out the polls that let Go preempt a running call (see [runtime.md](runtime.md#preemption)) | yes |
 | **`-no-shrink-wrap`** | `DisableShrinkWrap` | Save the callee-saved registers a function uses in its prologue on every path, instead of at the block that dominates their uses | yes |

@@ -92,6 +92,9 @@ var instKindNames = map[InstKind]string{
 	InstSetLeU: "SetLeU",
 	InstSetGeU: "SetGeU",
 
+	InstI32Select: "I32Select",
+	InstI64Select: "I64Select",
+
 	InstI32Load:    "I32Load",
 	InstI64Load:    "I64Load",
 	InstI32Load8S:  "I32Load8S",
@@ -113,13 +116,15 @@ var instKindNames = map[InstKind]string{
 	InstI64Store16: "I64Store16",
 	InstI64Store32: "I64Store32",
 
-	InstMemorySize: "MemorySize",
-	InstMemoryGrow: "MemoryGrow",
-	InstMemoryCopy: "MemoryCopy",
-	InstMemoryFill: "MemoryFill",
-	InstMemoryInit: "MemoryInit",
-	InstDataDrop:   "DataDrop",
-	InstTableOp:    "TableOp",
+	InstMemorySize:    "MemorySize",
+	InstMemoryGrow:    "MemoryGrow",
+	InstMemoryCopy:    "MemoryCopy",
+	InstMemoryFill:    "MemoryFill",
+	InstTryMemoryCopy: "TryMemoryCopy",
+	InstTryMemoryFill: "TryMemoryFill",
+	InstMemoryInit:    "MemoryInit",
+	InstDataDrop:      "DataDrop",
+	InstTableOp:       "TableOp",
 
 	InstGlobalGet32: "GlobalGet32",
 	InstGlobalGet64: "GlobalGet64",

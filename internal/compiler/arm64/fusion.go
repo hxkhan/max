@@ -231,6 +231,10 @@ func (b *Backend) assembleBitTest(i int, and, cond *ir.Inst) {
 	if mask == 0 || !a.LogicImm(arm64.AndsImm, is64, arm64.ZR, rn, mask) {
 		a.Tst(is64, rn, b.useInt(y, is64, tmpB))
 	}
+	if cond.Kind.IsSelect() {
+		b.assembleSelect(i+1, *cond)
+		return
+	}
 	cc := arm64.EQ
 	if nonzero {
 		cc = arm64.NE

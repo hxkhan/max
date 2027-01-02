@@ -8,6 +8,7 @@ import (
 	"github.com/hxkhan/max"
 
 	"github.com/tetratelabs/wazero"
+	"github.com/wago-org/wago"
 )
 
 // Benchmarks: Module Lifecycle (Compile Once vs Instantiate Many)
@@ -49,6 +50,18 @@ func BenchmarkInstantiateWazero(b *testing.B) {
 	}
 }
 
+func BenchmarkInstantiateWago(b *testing.B) {
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		inst, err := wagoRuntime.Instantiate(ctx, wagoCompiledBench, wago.WithImports(wagoImports))
+		if err != nil {
+			b.Fatal(err)
+		}
+		_ = inst.Close()
+	}
+}
+
 func BenchmarkCompileAndInstantiateMax(b *testing.B) {
 	b.ReportAllocs()
 	b.ResetTimer()
@@ -79,6 +92,25 @@ func BenchmarkCompileAndInstantiateWazero(b *testing.B) {
 			b.Fatal(err)
 		}
 		_ = inst.Close(ctx)
+	}
+}
+
+func BenchmarkCompileAndInstantiateWago(b *testing.B) {
+	rt := wago.NewRuntime()
+	defer rt.Close()
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		mod, err := rt.Compile(benchmarkWasmBytes)
+		if err != nil {
+			b.Fatal(err)
+		}
+		inst, err := rt.Instantiate(ctx, mod, wago.WithImports(wagoImports))
+		if err != nil {
+			b.Fatal(err)
+		}
+		_ = inst.Close()
+		_ = mod.Close()
 	}
 }
 
@@ -121,5 +153,23 @@ func BenchmarkCompileSpeedtest1Wazero(b *testing.B) {
 		}
 
 		mod.Close(ctx)
+	}
+}
+
+func BenchmarkCompileSpeedtest1Wago(b *testing.B) {
+	wasmBytes, err := os.ReadFile(filepath.Join("..", "test", "testdata", "speedtest1.wasm"))
+	if err != nil {
+		b.Fatal(err)
+	}
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		rt := wago.NewRuntime()
+		mod, err := rt.Compile(wasmBytes)
+		if err != nil {
+			b.Fatal(err)
+		}
+		mod.Close()
+		rt.Close()
 	}
 }

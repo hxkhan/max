@@ -1,6 +1,6 @@
 # Testing
 
-Max's tests are ordinary Go tests. The repository is four modules that `go.work` ties together: the root module, `benchmark/` and `test/` (their own modules, so that only they depend on wazero), and `examples/aot`. From the repository root:
+Max's tests are ordinary Go tests. The repository is four modules that `go.work` ties together: the root module, `benchmark/` and `test/` (their own modules, so that only they depend on wazero and, for the benchmarks, wago), and `examples/aot`. From the repository root:
 
 ```bash
 go generate ./test/spectest ./test/wasitest   # once: fetch the spec and WASI suites
@@ -23,7 +23,7 @@ On top of these, three things make sure the code is tested under every configura
 
 ## Switches
 
-Thirteen settings of `max.Config` can each be turned off with one boolean, a switch. `max.Switches()` lists them all, once, with the command-line flag that sets each (`-no-sib`, `-no-regalloc`, ...); [cli.md](cli.md#compiler-diagnostic-flags) has the table. The flags of `max run`, `max bench`, `max asm` and `max compile`, `NoOptConfig` (which sets every switch), `MAX_DISABLE` and the test configurations below are all built from that list. `TestSwitchesCoverConfig` fails if a `Disable*` field of `Config` is missing from the list, and `TestCLIDocsListEverySwitch` if [cli.md](cli.md) does not document a flag.
+Fifteen settings of `max.Config` can each be turned off with one boolean, a switch. `max.Switches()` lists them all, once, with the command-line flag that sets each (`-no-sib`, `-no-regalloc`, ...); [cli.md](cli.md#compiler-diagnostic-flags) has the table. The flags of `max run`, `max bench`, `max asm` and `max compile`, `NoOptConfig` (which sets every switch), `MAX_DISABLE` and the test configurations below are all built from that list. `TestSwitchesCoverConfig` fails if a `Disable*` field of `Config` is missing from the list, and `TestCLIDocsListEverySwitch` if [cli.md](cli.md) does not document a flag.
 
 ## The configuration matrix
 

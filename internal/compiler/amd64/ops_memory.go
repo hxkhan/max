@@ -226,10 +226,10 @@ func (b *Backend) assembleMemoryBulk(instIdx int, inst ir.Inst) {
 	var trapCode abi.TrapCode
 	numArgs := 3
 	switch inst.Kind {
-	case ir.InstMemoryCopy:
+	case ir.InstMemoryCopy, ir.InstTryMemoryCopy:
 		b.emitMemoryCopy(inst)
 		return
-	case ir.InstMemoryFill:
+	case ir.InstMemoryFill, ir.InstTryMemoryFill:
 		b.emitMemoryFill(inst)
 		return
 	case ir.InstMemoryInit:
@@ -359,10 +359,10 @@ func (b *Backend) assembleGlobal(inst ir.Inst) {
 // the string instructions catch up with the loop at about 1 KB.
 const bulkLoopMax = 1024
 
-// bulkBounds loads the operands and traps unless [off, off+n) is in memory, for each
+// bulkBounds loads the operands and goes to fail unless [off, off+n) is in memory, for each
 // off given (RCX = n, each register = off, zero-extended), then makes each one an
 // address. A constant n is returned for the emitter to pick its case at compile time.
-func (b *Backend) bulkBounds(n ir.Arg, offs ...struct {
+func (b *Backend) bulkBounds(fail int64, n ir.Arg, offs ...struct {
 	arg ir.Arg
 	reg uint8
 }) (constN int64) {
@@ -370,17 +370,38 @@ func (b *Backend) bulkBounds(n ir.Arg, offs ...struct {
 	if n.Kind == ir.ArgIntConst {
 		constN = int64(uint32(n.Value))
 	}
-	trap := b.getTrapLabel(abi.TrapCodeMemoryOutOfBounds)
 	b.loadReg32(n, amd64.RCX)
 	for _, o := range offs {
 		b.loadReg32(o.arg, o.reg)
 		b.asm.AddqRegReg(amd64.RCX, o.reg)
 		b.asm.CmpqRegMem(o.reg, regEnv, abi.OffsetMemLen)
-		b.asm.Ja(trap)
+		b.asm.Ja(fail)
 		b.asm.SubqRegReg(amd64.RCX, o.reg)
 		b.asm.AddqRegReg(regMem, o.reg)
 	}
 	return constN
+}
+
+// bulkFail returns the label a bulk instruction goes to when it is out of bounds, and
+// whether it is one of the two that try.
+func (b *Backend) bulkFail(inst ir.Inst) (fail int64, try bool) {
+	if inst.Kind == ir.InstTryMemoryCopy || inst.Kind == ir.InstTryMemoryFill {
+		return b.nextLabel(), true
+	}
+	return b.getTrapLabel(abi.TrapCodeMemoryOutOfBounds), false
+}
+
+// emitTryResult ends an InstTryMemoryCopy or InstTryMemoryFill: falling into it is
+// success, and fail is the label to go to otherwise.
+func (b *Backend) emitTryResult(dst ir.Arg, fail int64) {
+	end := b.nextLabel()
+	b.asm.MovlConst32Reg(1, amd64.RAX)
+	b.asm.Jmp(end)
+	b.asm.Label(fail)
+	b.asm.XorlRegReg(amd64.RAX, amd64.RAX)
+	b.asm.Label(end)
+	b.storeReg32(amd64.RAX, dst)
+	b.setRaxReg(int32(dst.Value), false)
 }
 
 // bulkCase says which moves copy or fill n bytes (see emitMemoryCopy).
@@ -415,9 +436,9 @@ func bulkCaseOf(n int64) bulkCase {
 }
 
 // emitBulkCases emits the compare-and-branch tree over RCX that dispatches to the
-// cases, calling emit for each, or just the one for a constant n. done is the label
-// after the operation.
-func (b *Backend) emitBulkCases(constN int64, done int64, emit func(bulkCase)) {
+// cases, calling emit for each, or just the one for a constant n, or, to try, those for
+// ir.MinTryBytes or more. done is the label after the operation.
+func (b *Backend) emitBulkCases(constN int64, try bool, done int64, emit func(bulkCase)) {
 	if constN >= 0 {
 		emit(bulkCaseOf(constN))
 		return
@@ -426,6 +447,13 @@ func (b *Backend) emitBulkCases(constN int64, done int64, emit func(bulkCase)) {
 	big, lt16, lt8, lt4, lt2 := b.nextLabel(), b.nextLabel(), b.nextLabel(), b.nextLabel(), b.nextLabel()
 	a.CmpqConstReg(32, amd64.RCX)
 	a.Ja(big)
+	if try {
+		emit(bulk16)
+		a.Jmp(done)
+		a.Label(big)
+		emit(bulkBig)
+		return
+	}
 	a.CmpqConstReg(16, amd64.RCX)
 	a.Jb(lt16)
 	emit(bulk16)
@@ -458,7 +486,8 @@ func (b *Backend) emitBulkCases(constN int64, done int64, emit func(bulkCase)) {
 func (b *Backend) emitMemoryCopy(inst ir.Inst) {
 	a := b.asm
 	dst, src, n := inst.Args[0], inst.Args[1], inst.Args[2]
-	constN := b.bulkBounds(n, struct {
+	fail, try := b.bulkFail(inst)
+	constN := b.bulkBounds(fail, n, struct {
 		arg ir.Arg
 		reg uint8
 	}{src, amd64.RAX}, struct {
@@ -467,7 +496,7 @@ func (b *Backend) emitMemoryCopy(inst ir.Inst) {
 	}{dst, amd64.RDX})
 	// RAX = source address, RDX = destination address, RCX = n.
 	done := b.nextLabel()
-	b.emitBulkCases(constN, done, func(c bulkCase) {
+	b.emitBulkCases(constN, try, done, func(c bulkCase) {
 		switch c {
 		case bulkNone:
 		case bulk16:
@@ -505,6 +534,9 @@ func (b *Backend) emitMemoryCopy(inst ir.Inst) {
 		}
 	})
 	a.Label(done)
+	if try {
+		b.emitTryResult(inst.Dst, fail)
+	}
 }
 
 // bulkAt is the operand at reg+RCX+disp.
@@ -591,7 +623,8 @@ func (b *Backend) emitCopyBig(constN, done int64) {
 func (b *Backend) emitMemoryFill(inst ir.Inst) {
 	a := b.asm
 	dst, val, n := inst.Args[0], inst.Args[1], inst.Args[2]
-	constN := b.bulkBounds(n, struct {
+	fail, try := b.bulkFail(inst)
+	constN := b.bulkBounds(fail, n, struct {
 		arg ir.Arg
 		reg uint8
 	}{dst, amd64.RDX})
@@ -604,7 +637,7 @@ func (b *Backend) emitMemoryFill(inst ir.Inst) {
 		a.PshufdRegReg(amd64.XMM0, amd64.XMM0, 0)
 	}
 	done := b.nextLabel()
-	b.emitBulkCases(constN, done, func(c bulkCase) {
+	b.emitBulkCases(constN, try, done, func(c bulkCase) {
 		switch c {
 		case bulkNone:
 		case bulk16:
@@ -630,6 +663,9 @@ func (b *Backend) emitMemoryFill(inst ir.Inst) {
 		}
 	})
 	a.Label(done)
+	if try {
+		b.emitTryResult(inst.Dst, fail)
+	}
 }
 
 // emitFillBig fills the RCX bytes, more than 32, at RDX with AL, which fills XMM0 too.

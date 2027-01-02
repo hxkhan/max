@@ -5,4 +5,4 @@ package imagebuild
 // SourceHash identifies the compiler: a hash of the sources of every package that
 // decides what image a module compiles to. The module cache keys its entries by it, so
 // that a Max with a changed compiler compiles again instead of loading older code.
-const SourceHash uint64 = 0x73620a96218a21d6
+const SourceHash uint64 = 0xb58b6f7b437d183a

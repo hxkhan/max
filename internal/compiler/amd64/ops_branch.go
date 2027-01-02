@@ -31,7 +31,7 @@ func (b *Backend) assemblePair(i int) {
 	switch first.Kind {
 	case ir.InstI32And, ir.InstI64And:
 		b.emitTest(first.Kind == ir.InstI64And, first.Args[0], first.Args[1])
-		b.assembleConditional(second)
+		b.assembleConditional(i+1, second)
 	default:
 		b.assembleSIB(i)
 	}

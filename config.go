@@ -16,8 +16,12 @@ type Config struct {
 	DisableInlining bool
 
 	// DisableRecursiveInlining keeps every call of small self-recursive functions,
-	// which are otherwise unrolled by one level.
+	// which are otherwise unrolled up to three levels deep.
 	DisableRecursiveInlining bool
+
+	// DisableBulkLoops leaves loops that fill or copy memory a byte at a time as they
+	// are. By default they are done as memory.fill and memory.copy are.
+	DisableBulkLoops bool
 
 	// DisableSlotReuse gives every temporary a stack slot of its own. By default
 	// temporaries that are not live at the same time share slots, which makes frames
@@ -42,13 +46,16 @@ type Config struct {
 	// TEST; on arm64 also other shifts, and a multiplication and an addition.
 	DisableSIBFusion bool
 
+	// DisableCondMoves compiles select to a branch instead of a conditional move.
+	DisableCondMoves bool
+
 	// DisableJumpTables compiles br_table to a chain of comparisons instead of an
 	// indirect jump through a table. No effect on arm64.
 	DisableJumpTables bool
 
 	// DisableColdTrapSinking gives every trap site its own handler. By default the
-	// sites of a function share one per kind of trap, after its code. No effect on
-	// arm64.
+	// sites of a function share one per kind of trap, after its code. On arm64 it only
+	// affects unreachable instructions.
 	DisableColdTrapSinking bool
 
 	// DisableDirectRecursionJumps makes a function call itself the way it calls others,
@@ -135,7 +142,9 @@ func (c Config) irGenOptions() irgen.Options {
 	return irgen.Options{
 		DisableInlining:          c.DisableInlining,
 		DisableRecursiveInlining: c.DisableRecursiveInlining,
+		DisableBulkLoops:         c.DisableBulkLoops,
 		DisableSlotReuse:         c.DisableSlotReuse,
+		DisableColdTrapSinking:   c.DisableColdTrapSinking,
 	}
 }
 
@@ -146,6 +155,7 @@ func (c Config) compilerOptions() compiler.Options {
 		DisablePeepholeForwarding:   c.DisablePeepholeForwarding,
 		DisableIdentityMoveElim:     c.DisableIdentityMoveElim,
 		DisableSIBFusion:            c.DisableSIBFusion,
+		DisableCondMoves:            c.DisableCondMoves,
 		DisableJumpTables:           c.DisableJumpTables,
 		DisableColdTrapSinking:      c.DisableColdTrapSinking,
 		DisableDirectRecursionJumps: c.DisableDirectRecursionJumps,

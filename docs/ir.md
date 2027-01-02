@@ -111,6 +111,7 @@ The kinds are declared in [`internal/ir/inst.go`](../internal/ir/inst.go), which
 | Jumps | `InstJump`, `InstJumpTable` | |
 | Conditional jumps | `InstJumpEqual`, `InstJumpNotEqual`, `InstJumpLt`, `InstJumpLtEq`, `InstJumpGt`, `InstJumpGtEq` (signed), `InstJumpBelow`, `InstJumpBelowEq`, `InstJumpAbove`, `InstJumpAboveEq` (unsigned) | A comparison and the branch on it, fused |
 | Integer comparisons | `InstSetEq`, `InstSetNe`, `InstSetLtS` ... `InstSetGeU` | Produce 0 or 1 from `Args = [a, b, width]` |
+| Selects | `InstI32Select`, `InstI64Select` | One of two integers, by a comparison of two others |
 | Calls | `InstCallStatic`, `InstCallIndirect`, `InstCallHost` | |
 | Results after the first | `InstCallResult`, `InstResultStore` | A function's second and later results travel in frame slots |
 | Globals | `InstGlobalGet32`, `InstGlobalGet64`, `InstGlobalGet128` and the `Set` forms | By width, not by type |
@@ -120,6 +121,7 @@ The kinds are declared in [`internal/ir/inst.go`](../internal/ir/inst.go), which
 Operand layouts that are not `Dst = Op Arg0 Arg1`:
 
 - Loads: `Dst`, `Args = [address, static offset]`. Stores: `Args = [address, static offset, value]`.
+- `InstI32Select`, `InstI64Select`: `Args = [a, b, width, value if true, value if false, condition]`, where the condition is the kind of an integer comparison and `width` that of `a` and `b`. Printed as `r3 = I32Select r1 r2 SetLtS.i32 r4 r5`. A `select` of floats or vectors is a branch over a move.
 - `InstJumpTable`: `Args = [index, default target, case targets...]`.
 - `InstCallStatic`: `Args = [function (ArgSymbolID), arguments...]`.
 - `InstCallResult`: `Dst` = the value of type `Args[1]` in slot `Args[0]` of the frame of the call just before it. `InstResultStore`: slot `Args[0]` of the frame = `Args[1]`, of type `Args[2]`.
@@ -138,14 +140,14 @@ max ir ./module.wasm
 # Dump IR for one function, by name or index
 max ir ./module.wasm add
 
-# IR without irgen's optimizations (inlining, recursive unrolling, slot compression)
+# IR without irgen's optimizations (inlining, recursive unrolling, byte loops, slot compression)
 max ir -no-opt ./module.wasm fib
 
 # One numbered line per instruction, without labels
 max ir -raw ./module.wasm add
 ```
 
-`-no-inline`, `-no-recursive-inline` and `-no-slot-reuse` turn off one optimization each.
+`-no-inline`, `-no-recursive-inline`, `-no-bulk-loops`, `-no-slot-reuse` and `-no-trap-sinking` turn off one optimization each.
 
 Output of `max ir ./examples/math.wasm add`, run from the repository root:
 
@@ -183,7 +185,7 @@ The parameters are the first registers (`r0: i64`), `slots` is the frame size ir
 `irgen.GenerateModule` builds the IR in this order:
 
 1. Validate the module and generate each function's IR from its bytecode.
-2. Inline small leaf functions and unroll small self-recursive functions one level (`inlineSmallFunctions`; `irgen.Options.DisableInlining`, `DisableRecursiveInlining`).
-3. Per function: replace jumps to a return with the return (`optimizeJumpToReturn`), remove unreachable instructions and self-moves (`compactCode`) and compress the frame's slots (`compressFuncSlots`; `DisableSlotReuse`).
+2. Inline small leaf functions and unroll small self-recursive functions up to three levels (`inlineSmallFunctions`; `irgen.Options.DisableInlining`, `DisableRecursiveInlining`).
+3. Per function: replace jumps to a return with the return (`optimizeJumpToReturn`), remove unreachable instructions and self-moves (`compactCode`), put a guard before each loop that fills or copies bytes (`rewriteBulkLoops`; `DisableBulkLoops`), compress the frame's slots (`compressFuncSlots`; `DisableSlotReuse`) and let the checks that fail into an `unreachable` share one at the end (`shareTraps`; `DisableColdTrapSinking`).
 
 Steps 1 and 3 run on several goroutines for large modules (see [compiler.md](compiler.md#parallel-compilation)).

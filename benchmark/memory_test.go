@@ -65,6 +65,18 @@ func BenchmarkMemSumWazero(b *testing.B) {
 	}
 }
 
+func BenchmarkMemSumWago(b *testing.B) {
+	b.ReportAllocs()
+	initMemBuffers()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		_, err := wagoMemSum.Invoke(memSrcOffset, memArrayLen)
+		if err != nil {
+			b.Fatal(err)
+		}
+	}
+}
+
 func BenchmarkMemSumMax(b *testing.B) {
 	b.ReportAllocs()
 	initMemBuffers()
@@ -97,6 +109,16 @@ func BenchmarkMemFillWazero(b *testing.B) {
 	b.ReportAllocs()
 	for i := 0; i < b.N; i++ {
 		_, err := wazeroMemFill.Call(ctx, memSrcOffset, memArrayLen, uint64(memFillVal))
+		if err != nil {
+			b.Fatal(err)
+		}
+	}
+}
+
+func BenchmarkMemFillWago(b *testing.B) {
+	b.ReportAllocs()
+	for i := 0; i < b.N; i++ {
+		_, err := wagoMemFill.Invoke(memSrcOffset, memArrayLen, uint64(memFillVal))
 		if err != nil {
 			b.Fatal(err)
 		}
@@ -144,6 +166,17 @@ func BenchmarkMemCopyWazero(b *testing.B) {
 	}
 }
 
+func BenchmarkMemCopyWago(b *testing.B) {
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		_, err := wagoMemCopy.Invoke(memSrcOffset, memDstOffset, memArrayLen)
+		if err != nil {
+			b.Fatal(err)
+		}
+	}
+}
+
 func BenchmarkMemCopyMax(b *testing.B) {
 	b.ReportAllocs()
 	b.ResetTimer()
@@ -168,6 +201,17 @@ func BenchmarkBulkMemCopyWazero(b *testing.B) {
 	}
 }
 
+func BenchmarkBulkMemCopyWago(b *testing.B) {
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		_, err := wagoBulkMemCopy.Invoke(memSrcOffset, memDstOffset, memByteCount)
+		if err != nil {
+			b.Fatal(err)
+		}
+	}
+}
+
 func BenchmarkBulkMemCopyMax(b *testing.B) {
 	b.ReportAllocs()
 	b.ResetTimer()
@@ -184,6 +228,17 @@ func BenchmarkBulkMemFillWazero(b *testing.B) {
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
 		_, err := wazeroBulkMemFill.Call(ctx, memSrcOffset, uint64(memFillByte), memByteCount)
+		if err != nil {
+			b.Fatal(err)
+		}
+	}
+}
+
+func BenchmarkBulkMemFillWago(b *testing.B) {
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		_, err := wagoBulkMemFill.Invoke(memSrcOffset, uint64(memFillByte), memByteCount)
 		if err != nil {
 			b.Fatal(err)
 		}

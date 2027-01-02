@@ -6,6 +6,7 @@ type Options struct {
 	DisablePeepholeForwarding   bool
 	DisableIdentityMoveElim     bool
 	DisableSIBFusion            bool
+	DisableCondMoves            bool
 	DisableJumpTables           bool
 	DisableColdTrapSinking      bool
 	DisableDirectRecursionJumps bool

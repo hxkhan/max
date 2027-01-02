@@ -411,15 +411,22 @@ func genLocalFuncs(st *ir.State, irMod *ir.Module, mod *Module, funcNames []stri
 }
 
 // optimizeFuncs eliminates jumps to returns, compacts the code and, unless disabled,
-// compresses the frame slots of every local function, concurrently.
+// guards the byte loops, compresses the frame slots and shares the traps of every local
+// function, concurrently.
 func optimizeFuncs(irMod *ir.Module, numImported int, opts Options) error {
 	numLocal := len(irMod.Funcs) - numImported
 	return parallelFuncs(numLocal, "irgen", func(localIdx int) error {
 		fn := &irMod.Funcs[numImported+localIdx]
 		optimizeJumpToReturn(fn)
 		compactCode(fn)
+		if !opts.DisableBulkLoops {
+			rewriteBulkLoops(fn)
+		}
 		if !opts.DisableSlotReuse {
 			compressFuncSlots(fn)
+		}
+		if !opts.DisableColdTrapSinking {
+			shareTraps(fn)
 		}
 		return nil
 	})
@@ -720,35 +727,64 @@ func (g *funcGen) toIrArg(op operand) ir.Arg {
 		return ir.Arg{Kind: ir.ArgReg, Value: op.reg}
 	case opCmp:
 		dst := ir.Arg{Kind: ir.ArgReg, Value: op.reg}
-		var setKind ir.InstKind
-		switch op.cmp {
-		case cmpEq:
-			setKind = ir.InstSetEq
-		case cmpNe:
-			setKind = ir.InstSetNe
-		case cmpLtS:
-			setKind = ir.InstSetLtS
-		case cmpGtS:
-			setKind = ir.InstSetGtS
-		case cmpLeS:
-			setKind = ir.InstSetLeS
-		case cmpGeS:
-			setKind = ir.InstSetGeS
-		case cmpLtU:
-			setKind = ir.InstSetLtU
-		case cmpGtU:
-			setKind = ir.InstSetGtU
-		case cmpLeU:
-			setKind = ir.InstSetLeU
-		case cmpGeU:
-			setKind = ir.InstSetGeU
-		default:
-			setKind = ir.InstSetNe
-		}
-		g.out = append(g.out, ir.NewSet(setKind, dst, op.cmpA, op.cmpB, op.cmpIs64))
+		g.out = append(g.out, ir.NewSet(op.cmp.setKind(), dst, op.cmpA, op.cmpB, op.cmpIs64))
 		return dst
 	default:
 		panic("unknown operand kind")
+	}
+}
+
+// setKind returns the kind of the Set that computes c.
+func (c cmpOp) setKind() ir.InstKind {
+	switch c {
+	case cmpEq:
+		return ir.InstSetEq
+	case cmpNe:
+		return ir.InstSetNe
+	case cmpLtS:
+		return ir.InstSetLtS
+	case cmpGtS:
+		return ir.InstSetGtS
+	case cmpLeS:
+		return ir.InstSetLeS
+	case cmpGeS:
+		return ir.InstSetGeS
+	case cmpLtU:
+		return ir.InstSetLtU
+	case cmpGtU:
+		return ir.InstSetGtU
+	case cmpLeU:
+		return ir.InstSetLeU
+	case cmpGeU:
+		return ir.InstSetGeU
+	default:
+		return ir.InstSetNe
+	}
+}
+
+// opposite returns the comparison that holds when c does not.
+func (c cmpOp) opposite() cmpOp {
+	switch c {
+	case cmpEq:
+		return cmpNe
+	case cmpNe:
+		return cmpEq
+	case cmpLtS:
+		return cmpGeS
+	case cmpGeS:
+		return cmpLtS
+	case cmpGtS:
+		return cmpLeS
+	case cmpLeS:
+		return cmpGtS
+	case cmpLtU:
+		return cmpGeU
+	case cmpGeU:
+		return cmpLtU
+	case cmpGtU:
+		return cmpLeU
+	default:
+		return cmpGtU
 	}
 }
 
@@ -941,6 +977,13 @@ func (g *funcGen) emitBinary(inst32, inst64 ir.InstKind, is64 bool) {
 	}
 	bOp := g.popType(vType)
 	aOp := g.popType(vType)
+	if inst32 == ir.InstI32Or || inst32 == ir.InstI32And {
+		if check, ok := rangeCheck(aOp, bOp, inst32 == ir.InstI32And); ok {
+			check.reg = g.allocTmp(ValTypeI32).Value
+			g.st = append(g.st, check)
+			return
+		}
+	}
 	dst := g.allocTmp(vType)
 	g.out = append(g.out, ir.Inst{
 		Kind: instKind,
@@ -1052,33 +1095,8 @@ func (g *funcGen) emitBranchIfFalse(cond operand, targetLabel int) {
 		g.emitCondJump(ir.InstJumpEqual, g.toIrArg(cond), ir.Arg{Kind: ir.ArgIntConst, Value: 0}, false, targetLabel)
 		return
 	}
-	// Jump when the inverted condition holds
-	var jumpKind ir.InstKind
-	switch cond.cmp {
-	case cmpEq:
-		jumpKind = ir.InstJumpNotEqual
-	case cmpNe:
-		jumpKind = ir.InstJumpEqual
-	case cmpLtS:
-		jumpKind = ir.InstJumpGtEq
-	case cmpGtS:
-		jumpKind = ir.InstJumpLtEq
-	case cmpLeS:
-		jumpKind = ir.InstJumpGt
-	case cmpGeS:
-		jumpKind = ir.InstJumpLt
-	case cmpLtU:
-		jumpKind = ir.InstJumpAboveEq
-	case cmpGtU:
-		jumpKind = ir.InstJumpBelowEq
-	case cmpLeU:
-		jumpKind = ir.InstJumpAbove
-	case cmpGeU:
-		jumpKind = ir.InstJumpBelow
-	default:
-		jumpKind = ir.InstJumpGtEq
-	}
-	g.emitCondJump(jumpKind, cond.cmpA, cond.cmpB, cond.cmpIs64, targetLabel)
+	cond.cmp = cond.cmp.opposite()
+	g.emitBranchIfTrue(cond, targetLabel)
 }
 
 func (g *funcGen) emitBranchIfTrue(cond operand, targetLabel int) {
@@ -1502,31 +1520,13 @@ func (g *funcGen) emitConversion(instKind ir.InstKind, inType, outType ValType) 
 	})
 }
 
+// isDirectCombinable reports whether an instruction of this kind that computed a value into
+// a temporary can write it to a local instead: one that only computes, as the last of its
+// value's definitions. A move may be one of several, in the arms of a block, and a call's
+// result has a place of its own.
 func isDirectCombinable(kind ir.InstKind) bool {
-	switch kind {
-	case ir.InstI32Add, ir.InstI64Add, ir.InstI32Sub, ir.InstI64Sub,
-		ir.InstI32Mul, ir.InstI64Mul, ir.InstI32DivS, ir.InstI32DivU,
-		ir.InstI64DivS, ir.InstI64DivU, ir.InstI32RemS, ir.InstI32RemU,
-		ir.InstI64RemS, ir.InstI64RemU, ir.InstI32And, ir.InstI64And,
-		ir.InstI32Or, ir.InstI64Or, ir.InstI32Xor, ir.InstI64Xor,
-		ir.InstI32Shl, ir.InstI64Shl, ir.InstI32ShrS, ir.InstI64ShrS,
-		ir.InstI32ShrU, ir.InstI64ShrU, ir.InstI32Rotl, ir.InstI64Rotl,
-		ir.InstI32Rotr, ir.InstI64Rotr, ir.InstI32Neg, ir.InstI64Neg,
-		ir.InstI32Clz, ir.InstI64Clz, ir.InstI32Ctz, ir.InstI64Ctz,
-		ir.InstI32Popcnt, ir.InstI64Popcnt,
-		ir.InstI32Load, ir.InstI64Load, ir.InstF32Load, ir.InstF64Load,
-		ir.InstI32Load8S, ir.InstI32Load8U, ir.InstI32Load16S, ir.InstI32Load16U,
-		ir.InstI64Load8S, ir.InstI64Load8U, ir.InstI64Load16S, ir.InstI64Load16U,
-		ir.InstI64Load32S, ir.InstI64Load32U,
-		ir.InstV128Load, ir.InstV128Load8x8S, ir.InstV128Load8x8U,
-		ir.InstV128Load16x4S, ir.InstV128Load16x4U, ir.InstV128Load32x2S, ir.InstV128Load32x2U,
-		ir.InstV128Load8Splat, ir.InstV128Load16Splat, ir.InstV128Load32Splat, ir.InstV128Load64Splat,
-		ir.InstV128Load32Zero, ir.InstV128Load64Zero,
-		ir.InstV128Not, ir.InstV128And, ir.InstV128AndNot, ir.InstV128Or, ir.InstV128Xor,
-		ir.InstI8x16Splat, ir.InstI16x8Splat, ir.InstI32x4Splat, ir.InstI64x2Splat,
-		ir.InstF32x4Splat, ir.InstF64x2Splat:
-		return true
-	default:
-		return false
-	}
+	return kind >= ir.InstI32Add && kind <= ir.InstI64Load32U ||
+		kind >= ir.InstF32Add && kind <= ir.InstF64Load ||
+		kind == ir.InstGlobalGet32 || kind == ir.InstGlobalGet64 ||
+		kind >= ir.InstV128Load // the stores among these have no result
 }

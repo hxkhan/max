@@ -23,8 +23,10 @@ func runIR(args []string, stdout, stderr io.Writer) error {
 	raw := fs.Bool("raw", false, "dump raw instruction lines without basic block labels")
 	noOpt := fs.Bool("no-opt", false, "disable all IR-level optimizations (inlining and recursive unrolling)")
 	noInline := fs.Bool("no-inline", false, "disable leaf function inlining")
-	noRecursiveInline := fs.Bool("no-recursive-inline", false, "disable 1-level recursive unrolling")
+	noRecursiveInline := fs.Bool("no-recursive-inline", false, "disable recursive unrolling")
+	noBulkLoops := fs.Bool("no-bulk-loops", false, "leave byte by byte fill and copy loops as they are")
 	noSlotReuse := fs.Bool("no-slot-reuse", false, "disable virtual stack slot reuse and frame compression")
+	noTrapSinking := fs.Bool("no-trap-sinking", false, "leave every unreachable where the module has it")
 
 	if err := fs.Parse(flagsFirst(fs, args)); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
@@ -63,7 +65,9 @@ func runIR(args []string, stdout, stderr io.Writer) error {
 	opts := irgen.Options{
 		DisableInlining:          *noOpt || *noInline,
 		DisableRecursiveInlining: *noOpt || *noRecursiveInline,
+		DisableBulkLoops:         *noOpt || *noBulkLoops,
 		DisableSlotReuse:         *noOpt || *noSlotReuse,
+		DisableColdTrapSinking:   *noOpt || *noTrapSinking,
 	}
 	irMod, err := irgen.GenerateModule(&st, mod, opts)
 	if err != nil {

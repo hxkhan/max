@@ -271,7 +271,7 @@ func categorizeInst(k ir.InstKind) string {
 		ir.InstI32Store, ir.InstI64Store, ir.InstF32Store, ir.InstF64Store,
 		ir.InstI32Store8, ir.InstI32Store16, ir.InstI64Store8, ir.InstI64Store16, ir.InstI64Store32,
 		ir.InstMemorySize, ir.InstMemoryGrow, ir.InstMemoryCopy, ir.InstMemoryFill,
-		ir.InstMemoryInit, ir.InstDataDrop:
+		ir.InstTryMemoryCopy, ir.InstTryMemoryFill, ir.InstMemoryInit, ir.InstDataDrop:
 		return "Memory Operations"
 
 	default:

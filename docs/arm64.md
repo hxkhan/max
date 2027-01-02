@@ -23,7 +23,7 @@ Any host compiles arm64 images (`max.NewEngineForArch(max.ArchARM64, cfg)` and
 | `MAP_JIT` | A macOS program built with the hardened runtime needs an entitlement (see macOS below). |
 | Other systems | The BSDs on arm64 do not run compiled code. |
 | Disassembly | `max asm` disassembles amd64 code only and refuses `-arch arm64`. |
-| Some switches | `-no-peephole`, `-no-identity-move`, `-no-jump-table` and `-no-trap-sinking` (and their `Config` fields) change nothing on arm64: the backend does not read them. It always uses jump tables and shares trap stubs within a function. |
+| Some switches | `-no-peephole`, `-no-identity-move` and `-no-jump-table` (and their `Config` fields) change nothing on arm64: the backend does not read them. It always uses jump tables and shares trap stubs within a function, so `-no-trap-sinking` only affects `unreachable` instructions. |
 
 As on amd64, a `call_indirect` through a table into a function of another instance traps if the function's type has a `v128` parameter or result: Go makes such calls, and passes 64-bit values.
 
@@ -226,7 +226,7 @@ instruction cache, which arm64 does not do by itself.
 suite on Linux, with guard pages and with explicit checks, then with clobbered
 registers poisoned and zero extension checked, with every function compiled as a large
 one, and under the race detector; and every suite on Windows, both ways. All of them pass (first on 2026-12-29). Another job runs the micro-benchmarks of `benchmark/` (Max beside wazero's
-compiler, Go and C) and QuickJS on Linux and on Apple Silicon.
+compiler, wago, Go and C) and QuickJS on Linux and on Apple Silicon.
 [`macos.yml`](../.github/workflows/macos.yml) runs the suites on Apple Silicon.
 
 ## Testing without arm64 hardware

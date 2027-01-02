@@ -3,7 +3,8 @@
 Max's own code has two dependencies, `golang.org/x/sys` and `golang.org/x/arch`
 (BSD 3-Clause, the Go Authors). The test and benchmark modules also use
 [wazero](https://github.com/tetratelabs/wazero) (Apache-2.0) as the reference Max is
-compared with. None of these is copied into this repository.
+compared with, and the benchmarks also [wago](https://github.com/wago-org/wago)
+(MPL-2.0). None of these is copied into this repository.
 
 The repository does contain three WebAssembly programs built from other projects.
 They are used by the examples, tests and benchmarks, and are not part of the `max`

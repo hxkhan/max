@@ -16,6 +16,13 @@ func (inst Inst) Format(st *State) string {
 	}
 	buf.WriteString(inst.Kind.String())
 	args := inst.Args
+	if inst.Kind.IsSelect() {
+		// The value if true, the value if false, and the condition: r3 = I32Select r1 r2 SetLtS.i32 r1 r2
+		ifTrue, ifFalse, cond := inst.SelectOperands()
+		x, y, is64 := inst.CmpOperands()
+		cmp := NewSet(cond, Arg{}, x, y, is64)
+		return buf.String() + " " + ifTrue.String() + " " + ifFalse.String() + " " + cmp.Format(st)
+	}
 	if (inst.Kind.IsCondJump() || inst.Kind.IsSet()) && len(args) > 0 {
 		// The trailing width operand is shown as a suffix: JumpLt.i64 .L5 r0 r1
 		if _, _, is64 := inst.CmpOperands(); is64 {

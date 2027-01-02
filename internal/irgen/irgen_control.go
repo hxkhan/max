@@ -89,6 +89,22 @@ func (g *funcGen) genControl(op Opcode, r *bytes.Reader) (bool, error) {
 			panic(invalidModule("type mismatch"))
 		}
 		dst := g.allocTmp(t1)
+		if ir.ClassOf(t1) == ir.RegInt {
+			// Deferred comparisons among the values are materialized first, which writes
+			// their own stack positions; c's operands lie above those.
+			a1, a2 := g.toIrArg(v1), g.toIrArg(v2)
+			is64 := movInstForType(t1) == ir.InstI64Mov
+			if c.kind == opCmp {
+				g.out = append(g.out, ir.NewSelect(dst, a1, a2, is64, c.cmp.setKind(), c.cmpA, c.cmpB, c.cmpIs64))
+			} else {
+				zero := ir.Arg{Kind: ir.ArgIntConst}
+				g.out = append(g.out, ir.NewSelect(dst, a1, a2, is64, ir.InstSetNe, g.toIrArg(c), zero, false))
+			}
+			g.st = append(g.st, operand{kind: opReg, vType: t1, reg: dst.Value})
+			break
+		}
+
+		// Floats and vectors: a branch over a move.
 		movKind := movInstForType(t1)
 		doneLabel := g.nextLabel()
 

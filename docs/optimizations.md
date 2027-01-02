@@ -66,8 +66,28 @@ Static function calls impose runtime overhead: allocating caller-callee activati
 - **Candidate Criteria**: A callee is inlined when its size is at most 40 (`MaxInlineInstructions`; a conditional jump or a `Set` counts as two instructions), it has at most one result, and it contains no call of any kind and no `br_table`. A self-call is never inlined by this pass. A callee with vector instructions is declined when one of its locals would need zeroing. The caller's frame may not grow past 512 slots (`MaxCallerFrameSlots`). The pass repeats up to three times (`MaxInliningDepth`), so a function that became a leaf by inlining can be inlined in turn.
 - **Early Returns**: A return in the middle of the callee becomes a jump to the end of the inlined code, so a callee may have any number of return instructions.
 - **Parameter Aliasing**: If a formal parameter is read-only and passed as a register, the callee's parameter is aliased directly to the caller's virtual register with no move instruction.
-- **1-Level Recursive Unrolling**: A small self-recursive function has one level of its self-calls inlined. It qualifies when its size is at most 30, it has at most one result, it makes between one and four self-calls and no other call (direct, indirect or host) and has no `br_table`, and none of its self-calls is a tail call.
+- **Recursive Unrolling**: A small self-recursive function has its self-calls replaced by its own code, then the self-calls in those copies, up to three levels deep (`MaxRecursiveDepth`). A level is unrolled whole or not at all, and only while the function's size stays within 300 (`MaxRecursiveInstructions`) and its frame within 512 slots, so a function with one self-call gets all three levels, and one with four may get a single one. Over a whole module, unrolling may add a size of at most 65,536 (`MaxRecursiveGrowth`). A function qualifies when its size is at most 30, it has at most one result, it makes between one and four self-calls and no other call (direct, indirect or host) and has no `br_table`, and none of its self-calls is a tail call.
 - **Switches**: `-no-inline` (`DisableInlining`) and `-no-recursive-inline` (`DisableRecursiveInlining`).
+
+### Byte loops
+
+Source: [`internal/irgen/bulkloops.go`](../internal/irgen/bulkloops.go).
+A module built without the bulk memory instructions clears and copies memory with loops over single bytes, often inlined at every use.
+
+- **Mechanism**: `rewriteBulkLoops` runs one iteration of each short loop symbolically. If all it does is store a byte that stays the same, or that it loaded, at an address that moves by one byte, and count, a guard is put in front of it. The guard computes the number of bytes, fills or copies them as `memory.fill` or `memory.copy` would, sets the loop's counters to their final values and skips the loop. The step may also be a variable that turns out to be 1 or -1, as in a `memmove` that picks its direction.
+- **The loop stays**: The guard leaves the work to the loop whenever the result could differ: if a byte is out of bounds (the loop writes the ones before it and then traps), if a copy overlaps so that it reads bytes it has written, or if it wraps around. It does the same for fewer than 16 bytes (`ir.MinTryBytes`), where the loop is as fast.
+- **Effect**: Over the 150 programs of [wasm.fyi](https://wasm.fyi), which are built this way, the time falls by 8%, and for three of them to under a third. Modules full of such loops take up to 30% longer to compile; SQLite, which has the instructions, takes no longer.
+- **Switch**: `-no-bulk-loops` (`DisableBulkLoops`).
+
+### Bounds checks in the module
+
+Source: [`internal/irgen/rangecheck.go`](../internal/irgen/rangecheck.go) and [`traps.go`](../internal/irgen/traps.go).
+Languages that check array indexes compile to a check before every access. MoonBit, for one, writes `if (i < 0 | i >= 5) unreachable`.
+
+- **One comparison**: `x < 0 | x >= n` and `x >= 0 & x < n`, for a constant `n`, become one unsigned comparison of `x` with `n` (`rangeCheck`), which also lets the branch that follows use it directly.
+- **One trap**: A branch over an `unreachable` is turned round, to branch to one `unreachable` at the end of the function that all such checks share (`shareTraps`). When the check holds, the code runs straight on.
+- **Effect**: Over the 150 programs of [wasm.fyi](https://wasm.fyi) the time falls by 2%; a MoonBit n-body simulation takes 0.37 of it and a MoonBit interpreter 0.58.
+- **Switch**: `-no-trap-sinking` (`DisableColdTrapSinking`) leaves the traps in place.
 
 ### Unreachable code and dead tail pruning
 
@@ -114,6 +134,14 @@ val = load(ptr)
 - **Condition**: the result of the first instruction is never materialized, so the second must read it exactly once, and it must be dead afterwards on every path, or overwritten by the second. This is checked against the live-out set from CFG liveness. The second instruction must not be a branch target.
 - **Switch**: `-no-sib` (`DisableSIBFusion`), named after the first of these pairs, turns all of them off on both backends.
 
+### Conditional moves
+A `select` of integers is a compare and a conditional move (`cmov` on amd64, `csel` on arm64). Unlike a branch, it costs nothing extra when its condition is hard to predict: a mispredicted branch costs 15 to 20 cycles.
+
+- **Exception**: a conditional move waits for its condition and for both values, where the processor goes on past a branch with the value it predicts. In a loop whose next condition is loaded from an address that the result decides, as in a binary search or the descent of a tree, each round would wait for the load of the round before it. Such a select is a branch. [`condmove.Chases`](../internal/compiler/condmove/condmove.go), shared by both backends, finds them by following the result through one round of the loop.
+- **Effect**: over the 150 programs of wasm.fyi 0.5% less time, and 3% less compile time, since a select no longer splits its block in three. Shortest paths (`floyd-warshall`) take 37% less time, as their branch is unpredictable. Without the exception, queries of a compressed bitmap took 43% more.
+- **Limits**: a `select` of floats or vectors, and an `if` around an assignment, remain branches.
+- **Switch**: `-no-cond-move` (`DisableCondMoves`) makes every select a branch.
+
 ### Scalar floats and vectors in their own registers
 A float or vector operation loads, computes and stores in the registers the allocator chose, with no detour through the scratch registers.
 
@@ -124,7 +152,7 @@ Safety checks (memory bounds, integer division by zero, indirect call signatures
 
 - **Mechanism**: Conditions are inverted (e.g., branch on out-of-bounds rather than in-bounds). The valid, hot execution path falls through in a straight line without branch redirection.
 - **Shared Cold Stubs**: All checks for the same trap condition within a function branch to one trap stub placed after the function's body.
-- **Switch**: `-no-trap-sinking` (`DisableColdTrapSinking`) gives every check its own stub, still after the body. On arm64 the stubs are always shared and the switch has no effect.
+- **Switch**: `-no-trap-sinking` (`DisableColdTrapSinking`) gives every check its own stub, still after the body. On arm64 the stubs are always shared. On both it leaves the module's own traps in place (see [Bounds checks in the module](#bounds-checks-in-the-module)).
 
 ### Hardware indirect jump tables (`br_table`)
 WebAssembly `br_table` enables multi-way branching for compiled `switch` statements and state machines.

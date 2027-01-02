@@ -76,6 +76,28 @@ func NewSet(k InstKind, dst, a, b Arg, is64 bool) Inst {
 	return Inst{Kind: k, Dst: dst, Args: []Arg{a, b, cmpWidth(is64)}}
 }
 
+// NewSelect returns an instruction that sets dst to ifTrue when comparing a with b (as
+// 64-bit integers if cmp64, else 32-bit) satisfies the condition of cond, the kind of a
+// Set, and to ifFalse otherwise. The two are 64 bits wide if is64, else 32.
+//
+// A backend emits it as a conditional move or as a branch (see package condmove).
+func NewSelect(dst, ifTrue, ifFalse Arg, is64 bool, cond InstKind, a, b Arg, cmp64 bool) Inst {
+	kind := InstI32Select
+	if is64 {
+		kind = InstI64Select
+	}
+	return Inst{Kind: kind, Dst: dst, Args: []Arg{a, b, cmpWidth(cmp64), ifTrue, ifFalse, {Kind: ArgIntConst, Value: int64(cond)}}}
+}
+
+// IsSelect reports whether k chooses between two integers (see NewSelect).
+func (k InstKind) IsSelect() bool { return k == InstI32Select || k == InstI64Select }
+
+// SelectOperands returns the two values a select chooses between, and its condition as the
+// kind of a Set. CmpOperands returns what the condition compares.
+func (inst *Inst) SelectOperands() (ifTrue, ifFalse Arg, cond InstKind) {
+	return inst.Args[3], inst.Args[4], InstKind(inst.Args[5].Value)
+}
+
 func cmpWidth(is64 bool) Arg {
 	if is64 {
 		return Arg{Kind: ArgIntConst, Value: 64}
@@ -83,7 +105,7 @@ func cmpWidth(is64 bool) Arg {
 	return Arg{Kind: ArgIntConst, Value: 32}
 }
 
-// CmpOperands returns the compared operands and width of a conditional jump or Set.
+// CmpOperands returns the compared operands and width of a conditional jump, Set or select.
 func (inst *Inst) CmpOperands() (a, b Arg, is64 bool) {
 	args := inst.Args
 	if inst.Kind.IsCondJump() {
@@ -92,10 +114,14 @@ func (inst *Inst) CmpOperands() (a, b Arg, is64 bool) {
 	return args[0], args[1], args[2].Value == 64
 }
 
-// ComparesWithZero reports whether inst is a conditional jump or Set on whether r equals
-// zero, compared as a 64-bit integer if is64, else as a 32-bit one.
+// ComparesWithZero reports whether inst is a conditional jump, Set or select on whether r
+// equals zero, compared as a 64-bit integer if is64, else as a 32-bit one.
 func (inst *Inst) ComparesWithZero(r Arg, is64 bool) bool {
-	switch inst.Kind {
+	kind := inst.Kind
+	if kind.IsSelect() {
+		_, _, kind = inst.SelectOperands()
+	}
+	switch kind {
 	case InstJumpEqual, InstJumpNotEqual, InstSetEq, InstSetNe:
 		x, y, w64 := inst.CmpOperands()
 		return x == r && w64 == is64 && y.Kind == ArgIntConst && y.Value == 0

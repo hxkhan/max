@@ -8,15 +8,15 @@ import (
 
 func TestConfig_DefaultsAndSafe(t *testing.T) {
 	def := max.DefaultConfig()
-	if def.DisableInlining || def.DisableRecursiveInlining || def.DisableSlotReuse || def.DisableRegAlloc ||
-		def.DisablePeepholeForwarding || def.DisableIdentityMoveElim || def.DisableSIBFusion ||
+	if def.DisableInlining || def.DisableRecursiveInlining || def.DisableBulkLoops || def.DisableSlotReuse || def.DisableRegAlloc ||
+		def.DisablePeepholeForwarding || def.DisableIdentityMoveElim || def.DisableSIBFusion || def.DisableCondMoves ||
 		def.DisableJumpTables || def.DisableColdTrapSinking || def.DisableDirectRecursionJumps {
 		t.Fatalf("DefaultConfig should have all optimization disables set to false: %+v", def)
 	}
 
 	noOpt := max.NoOptConfig()
-	if !noOpt.DisableInlining || !noOpt.DisableRecursiveInlining || !noOpt.DisableSlotReuse || !noOpt.DisableRegAlloc ||
-		!noOpt.DisablePeepholeForwarding || !noOpt.DisableIdentityMoveElim || !noOpt.DisableSIBFusion ||
+	if !noOpt.DisableInlining || !noOpt.DisableRecursiveInlining || !noOpt.DisableBulkLoops || !noOpt.DisableSlotReuse || !noOpt.DisableRegAlloc ||
+		!noOpt.DisablePeepholeForwarding || !noOpt.DisableIdentityMoveElim || !noOpt.DisableSIBFusion || !noOpt.DisableCondMoves ||
 		!noOpt.DisableJumpTables || !noOpt.DisableColdTrapSinking || !noOpt.DisableDirectRecursionJumps {
 		t.Fatalf("NoOptConfig should have all optimization disables set to true: %+v", noOpt)
 	}
@@ -97,6 +97,14 @@ func TestConfig_IndividualOptimizationToggles(t *testing.T) {
 			}(),
 		},
 		{
+			name: "DisableBulkLoops",
+			cfg: func() max.Config {
+				c := max.DefaultConfig()
+				c.DisableBulkLoops = true
+				return c
+			}(),
+		},
+		{
 			name: "DisableSlotReuse",
 			cfg: func() max.Config {
 				c := max.DefaultConfig()
@@ -133,6 +141,14 @@ func TestConfig_IndividualOptimizationToggles(t *testing.T) {
 			cfg: func() max.Config {
 				c := max.DefaultConfig()
 				c.DisableSIBFusion = true
+				return c
+			}(),
+		},
+		{
+			name: "DisableCondMoves",
+			cfg: func() max.Config {
+				c := max.DefaultConfig()
+				c.DisableCondMoves = true
 				return c
 			}(),
 		},

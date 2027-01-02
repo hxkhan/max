@@ -1,5 +1,22 @@
 # Changelog
 
+## Unreleased
+
+- Small functions that call themselves are unrolled up to three levels deep instead of
+  one. Seven such functions take between 13% and 62% less time than in v0.1.1, `fib` 28%.
+- Loops that fill or copy memory a byte at a time, which modules built without the bulk
+  memory instructions have, are done as `memory.fill` and `memory.copy` are. Some programs
+  take under a third of the time. `Config.DisableBulkLoops` (`-no-bulk-loops`) turns it
+  off.
+- `select` of integers is a conditional move instead of a branch, except where the next
+  round of a loop would wait for it. Compiling takes about 3% less time.
+  `Config.DisableCondMoves` (`-no-cond-move`) turns it off.
+- The results of selects, float operations, conversions and vector operations are written
+  to local variables directly, without a copy. Code heavy in floats takes up to 10% less
+  time.
+- Bounds checks that a module does itself are one comparison and a branch that is not
+  taken. Five MoonBit programs take between 37% and 85% of the time.
+
 ## v0.1.1 (2027-01-01)
 
 Faster compiled code; the API is unchanged. Times are against v0.1.0 on an i5-13400F; the

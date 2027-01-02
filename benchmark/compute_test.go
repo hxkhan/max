@@ -139,6 +139,19 @@ func BenchmarkAddWazero(b *testing.B) {
 	}
 }
 
+func BenchmarkAddWago(b *testing.B) {
+	b.ReportAllocs()
+	for i := 0; i < b.N; i++ {
+		res, err := wagoAdd.Invoke(uint64(addA), uint64(addB))
+		if err != nil {
+			b.Fatal(err)
+		}
+		if res[0] != uint64(addExpected) {
+			b.Fatalf("unexpected: %d", res[0])
+		}
+	}
+}
+
 func BenchmarkAddMax(b *testing.B) {
 	b.ReportAllocs()
 	for i := 0; i < b.N; i++ {
@@ -174,6 +187,19 @@ func BenchmarkHostCallWazero(b *testing.B) {
 	b.ReportAllocs()
 	for i := 0; i < b.N; i++ {
 		res, err := wazeroCallHostAdd.Call(ctx, uint64(hostAddA), uint64(hostAddB))
+		if err != nil {
+			b.Fatal(err)
+		}
+		if int64(res[0]) != hostAddExpected {
+			b.Fatalf("unexpected: %d", res[0])
+		}
+	}
+}
+
+func BenchmarkHostCallWago(b *testing.B) {
+	b.ReportAllocs()
+	for i := 0; i < b.N; i++ {
+		res, err := wagoCallHostAdd.Invoke(uint64(hostAddA), uint64(hostAddB))
 		if err != nil {
 			b.Fatal(err)
 		}
@@ -219,6 +245,19 @@ func BenchmarkClampWazero(b *testing.B) {
 	b.ReportAllocs()
 	for i := 0; i < b.N; i++ {
 		res, err := wazeroClamp.Call(ctx, uint64(clampVal), uint64(clampLow), uint64(clampHigh))
+		if err != nil {
+			b.Fatal(err)
+		}
+		if int64(res[0]) != clampExpected {
+			b.Fatalf("unexpected: %d", res[0])
+		}
+	}
+}
+
+func BenchmarkClampWago(b *testing.B) {
+	b.ReportAllocs()
+	for i := 0; i < b.N; i++ {
+		res, err := wagoClamp.Invoke(uint64(clampVal), uint64(clampLow), uint64(clampHigh))
 		if err != nil {
 			b.Fatal(err)
 		}
@@ -281,6 +320,19 @@ func BenchmarkFib20Wazero(b *testing.B) {
 	}
 }
 
+func BenchmarkFib20Wago(b *testing.B) {
+	b.ReportAllocs()
+	for i := 0; i < b.N; i++ {
+		res, err := wagoFib.Invoke(uint64(fibN))
+		if err != nil {
+			b.Fatal(err)
+		}
+		if res[0] != uint64(fibExpected) {
+			b.Fatalf("unexpected: %d", res[0])
+		}
+	}
+}
+
 func BenchmarkFib20Max(b *testing.B) {
 	b.ReportAllocs()
 	for i := 0; i < b.N; i++ {
@@ -334,6 +386,19 @@ func BenchmarkSum1000Wazero(b *testing.B) {
 	}
 }
 
+func BenchmarkSum1000Wago(b *testing.B) {
+	b.ReportAllocs()
+	for i := 0; i < b.N; i++ {
+		res, err := wagoSum.Invoke(uint64(sumN))
+		if err != nil {
+			b.Fatal(err)
+		}
+		if int64(res[0]) != sumExpected {
+			b.Fatalf("unexpected: %d", res[0])
+		}
+	}
+}
+
 func BenchmarkSum1000Max(b *testing.B) {
 	b.ReportAllocs()
 	for i := 0; i < b.N; i++ {
@@ -378,6 +443,19 @@ func BenchmarkCollatzWazero(b *testing.B) {
 	b.ReportAllocs()
 	for i := 0; i < b.N; i++ {
 		res, err := wazeroCollatz.Call(ctx, uint64(collatzInput))
+		if err != nil {
+			b.Fatal(err)
+		}
+		if int64(res[0]) != collatzExpected {
+			b.Fatalf("unexpected: %d", res[0])
+		}
+	}
+}
+
+func BenchmarkCollatzWago(b *testing.B) {
+	b.ReportAllocs()
+	for i := 0; i < b.N; i++ {
+		res, err := wagoCollatz.Invoke(uint64(collatzInput))
 		if err != nil {
 			b.Fatal(err)
 		}
@@ -441,6 +519,19 @@ func BenchmarkGcdWazero(b *testing.B) {
 	}
 }
 
+func BenchmarkGcdWago(b *testing.B) {
+	b.ReportAllocs()
+	for i := 0; i < b.N; i++ {
+		res, err := wagoGcd.Invoke(uint64(gcdA), uint64(gcdB))
+		if err != nil {
+			b.Fatal(err)
+		}
+		if int64(res[0]) != gcdExpected {
+			b.Fatalf("unexpected: %d", res[0])
+		}
+	}
+}
+
 func BenchmarkGcdMax(b *testing.B) {
 	b.ReportAllocs()
 	for i := 0; i < b.N; i++ {
@@ -494,6 +585,19 @@ func BenchmarkHashMixWazero(b *testing.B) {
 	}
 }
 
+func BenchmarkHashMixWago(b *testing.B) {
+	b.ReportAllocs()
+	for i := 0; i < b.N; i++ {
+		res, err := wagoHashMix.Invoke(hashMixInput)
+		if err != nil {
+			b.Fatal(err)
+		}
+		if res[0] != hashMixExpected {
+			b.Fatalf("unexpected: %x, want: %x", res[0], hashMixExpected)
+		}
+	}
+}
+
 func BenchmarkHashMixMax(b *testing.B) {
 	b.ReportAllocs()
 	for i := 0; i < b.N; i++ {
@@ -528,6 +632,19 @@ func BenchmarkIsPrimeWazero(b *testing.B) {
 	b.ReportAllocs()
 	for i := 0; i < b.N; i++ {
 		res, err := wazeroIsPrime.Call(ctx, uint64(isPrimeN))
+		if err != nil {
+			b.Fatal(err)
+		}
+		if int64(res[0]) != isPrimeExpected {
+			b.Fatalf("unexpected: %d", res[0])
+		}
+	}
+}
+
+func BenchmarkIsPrimeWago(b *testing.B) {
+	b.ReportAllocs()
+	for i := 0; i < b.N; i++ {
+		res, err := wagoIsPrime.Invoke(uint64(isPrimeN))
 		if err != nil {
 			b.Fatal(err)
 		}
@@ -572,6 +689,19 @@ func BenchmarkPowWazero(b *testing.B) {
 	b.ReportAllocs()
 	for i := 0; i < b.N; i++ {
 		res, err := wazeroPow.Call(ctx, uint64(powBase), uint64(powExp))
+		if err != nil {
+			b.Fatal(err)
+		}
+		if int64(res[0]) != powExpected {
+			b.Fatalf("unexpected: %d, want: %d", res[0], powExpected)
+		}
+	}
+}
+
+func BenchmarkPowWago(b *testing.B) {
+	b.ReportAllocs()
+	for i := 0; i < b.N; i++ {
+		res, err := wagoPow.Invoke(uint64(powBase), uint64(powExp))
 		if err != nil {
 			b.Fatal(err)
 		}

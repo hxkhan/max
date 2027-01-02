@@ -197,6 +197,7 @@ type funcGen struct {
 	tmpV   int // a v128 local, for the same and for folding
 	tmpRef int // a funcref local
 	tmpExt int // an externref local
+	bytes  int // three i32 locals for byteLoop, which other code uses too
 	ft     funcType
 }
 
@@ -794,6 +795,105 @@ func (c *funcGen) expr(t byte, d int) {
 	_ = float
 }
 
+// byteLoop emits a loop that fills or copies memory a byte at a time, which the compiler
+// replaces (see irgen.rewriteBulkLoops), or now and then one that is almost that. It
+// needs no fuel: a count goes down, and where it starts at zero and passes it, the
+// addresses leave the memory.
+func (c *funcGen) byteLoop(d int) {
+	dst, src, n := c.bytes, c.bytes+1, c.bytes+2
+	get := func(l int) { c.op(0x20); c.u(l) }
+	set := func(l int) { c.op(0x21); c.u(l) }
+	move := func(l int, by int32) { get(l); c.i32(by); c.op(0x6a); set(l) }
+
+	isCopy, near := c.s.intn(2) == 1, c.s.intn(2) == 1
+	c.address(d)
+	set(dst)
+	if isCopy && near {
+		get(dst)
+		c.i32(int32(c.s.intn(80)) - 40)
+		c.op(0x6a)
+	} else {
+		c.address(d)
+	}
+	set(src)
+	if c.s.intn(2) == 1 {
+		c.i32(int32(c.s.intn(200)))
+	} else {
+		c.expr(tI32, d)
+		c.i32(0x7f)
+		c.op(0x71)
+	}
+	set(n)
+
+	form, testFirst := c.s.intn(3), c.s.intn(2) == 1 // 0: pointers up, 1: down, 2: indexed by the count
+	compare := []byte{0x47, 0x4b, 0x4a}[c.s.intn(3)] // ne, gt_u, gt_s
+	offset := func() {
+		c.op(0x00)
+		if c.s.rare(16) {
+			c.u(c.s.intn(64))
+		} else {
+			c.u(0)
+		}
+	}
+	address := func(l int) {
+		get(l)
+		if form == 2 {
+			get(n)
+			c.op(0x6a)
+		}
+	}
+	step := func() {
+		move(n, -1)
+		if form != 2 {
+			by := int32(1 - 2*form)
+			move(dst, by)
+			if isCopy {
+				move(src, by)
+			}
+		}
+	}
+	store := func() {
+		address(dst)
+		if isCopy {
+			address(src)
+			c.op(0x2c + byte(c.s.intn(2)))
+			offset()
+		} else {
+			get(src)
+		}
+		if c.s.rare(8) { // keep the byte
+			if l := c.pickLocal(tI32); l >= 0 && l != dst && l != src && l != n {
+				c.op(0x22)
+				c.u(l)
+			}
+		}
+		c.op(0x3a)
+		offset()
+	}
+	test := func() { get(n); c.i32(0); c.op(compare) }
+
+	if testFirst {
+		c.op(0x02, 0x40, 0x03, 0x40)
+		test()
+		c.op(0x45, 0x0d, 0x01) // br_if out unless
+	} else {
+		c.op(0x03, 0x40)
+	}
+	if form == 0 || c.s.rare(4) {
+		store()
+		step()
+	} else {
+		step()
+		store()
+	}
+	if testFirst {
+		c.op(0x0c, 0x00, 0x0b, 0x0b)
+	} else {
+		test()
+		c.op(0x0d, 0x00, 0x0b)
+	}
+}
+
 // stmts emits up to limit statements.
 func (c *funcGen) stmts(d, limit int) {
 	for n := c.s.intn(limit + 1); n > 0; n-- {
@@ -1118,7 +1218,10 @@ func (c *funcGen) stmt(d int) {
 		return
 	}
 	d--
-	switch c.s.intn(28) {
+	switch c.s.intn(30) {
+	case 28, 29: // a loop over bytes
+		c.byteLoop(d)
+
 	case 26, 27: // the import with eight parameters and three results
 		c.hostMix(d)
 		c.take(fixedTypes[typeHostMix].results)
@@ -1329,7 +1432,8 @@ func generate(data []byte) (wasm []byte, entries int) {
 			c.locals = append(c.locals, s.sigType())
 		}
 		c.tmp32, c.tmp64, c.tmpV, c.tmpRef, c.tmpExt = len(c.locals), len(c.locals)+1, len(c.locals)+2, len(c.locals)+3, len(c.locals)+4
-		c.locals = append(c.locals, tF32, tF64, tV128, tFuncRef, tExtRef)
+		c.bytes = len(c.locals) + 5
+		c.locals = append(c.locals, tF32, tF64, tV128, tFuncRef, tExtRef, tI32, tI32, tI32)
 		c.fuel()
 		c.stmts(5, 5)
 		if c.s.intn(4) != 3 || !c.tailCall(5) {

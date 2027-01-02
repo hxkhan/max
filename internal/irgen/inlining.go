@@ -13,6 +13,19 @@ const (
 	// MaxInliningDepth is the maximum number of recursive inlining passes.
 	MaxInliningDepth = 3
 
+	// MaxRecursiveDepth is how many levels of a small self-recursive function's calls of
+	// itself are inlined.
+	MaxRecursiveDepth = 3
+
+	// MaxRecursiveInstructions is the largest size, as inlineSize measures it, that
+	// unrolling its recursion may give a function.
+	MaxRecursiveInstructions = 300
+
+	// MaxRecursiveGrowth is how many instructions, by the same measure, unrolling may
+	// add to a module. Programs have a handful of such functions; the limit is for a
+	// module made of them, which would otherwise take a hundred times its size to compile.
+	MaxRecursiveGrowth = 1 << 16
+
 	// MaxCallerFrameSlots is the upper limit on frame slots in a caller after inlining.
 	MaxCallerFrameSlots = 512
 )
@@ -69,63 +82,70 @@ func inlineSmallFunctions(irMod *ir.Module, numImported int, opts Options) {
 		}
 	}
 
-	// 1-Level Recursive Unrolling for small self-recursive functions
 	if !opts.DisableRecursiveInlining {
 		inlineRecursiveSelfCalls(irMod, numImported)
 	}
 }
 
-// inlineRecursiveSelfCalls unrolls 1 level of recursion for small self-recursive functions.
+// inlineRecursiveSelfCalls unrolls small self-recursive functions: the function's own code
+// replaces its calls of itself, and then the calls in those copies, for up to
+// MaxRecursiveDepth levels while the result stays within MaxRecursiveInstructions.
 func inlineRecursiveSelfCalls(irMod *ir.Module, numImported int) {
+	growth := 0
 	for fnIdx := numImported; fnIdx < len(irMod.Funcs); fnIdx++ {
-		caller := &irMod.Funcs[fnIdx]
-		if !isRecursiveCandidate(caller, fnIdx) {
+		fn := &irMod.Funcs[fnIdx]
+		if !isRecursiveCandidate(fn, fnIdx) {
 			continue
 		}
 
-		calleeClone := cloneFunc(caller)
-
-		// Only the original self-calls are inlined, never calls inside an inlined copy,
-		// so the recursion is unrolled exactly one level.
-		var sites []inlineSite
-		for i, inst := range caller.Code {
-			if inst.Kind != ir.InstCallStatic {
-				continue
+		original := cloneFunc(fn)
+		size := inlineSize(original.Code)
+		for level := 0; level < MaxRecursiveDepth; level++ {
+			// A level is unrolled whole or not at all: every call left is then equally deep.
+			var calls []int
+			for i, inst := range fn.Code {
+				if inst.Kind == ir.InstCallStatic {
+					calls = append(calls, i)
+				}
 			}
-
-			sym := inst.Args[0].SymbolID()
-			if int(sym.Func()) != fnIdx {
-				continue
-			}
-
-			if caller.Out.FrameSlots+calleeClone.Out.FrameSlots > MaxCallerFrameSlots {
+			added := len(calls) * size
+			if inlineSize(fn.Code)+added > MaxRecursiveInstructions || growth+added > MaxRecursiveGrowth ||
+				fn.Out.FrameSlots+len(calls)*original.Out.FrameSlots > MaxCallerFrameSlots {
 				break
 			}
-
-			if site, ok := prepareInline(caller, i, calleeClone); ok {
-				sites = append(sites, site)
+			sites := make([]inlineSite, 0, len(calls))
+			for _, i := range calls {
+				if site, ok := prepareInline(fn, i, original); ok {
+					sites = append(sites, site)
+				}
 			}
-		}
-		if len(sites) > 0 {
-			spliceInlines(caller, sites)
+			if len(sites) == 0 {
+				break
+			}
+			spliceInlines(fn, sites)
+			growth += added
 		}
 	}
 }
 
 // inlineSize measures code against the inlining thresholds. A conditional jump or Set counts
 // as two instructions, the compare and branch (or setcc) it emits, which is also what it
-// was in the IR before comparisons were fused into their consumers.
+// was in the IR before comparisons were fused into their consumers. A select counts as
+// three: a compare, a move and a conditional move.
 func inlineSize(code []ir.Inst) int {
 	n := len(code)
 	for i := range code {
-		if code[i].Kind.IsCondJump() || code[i].Kind.IsSet() {
+		switch k := code[i].Kind; {
+		case k.IsCondJump() || k.IsSet():
 			n++
+		case k.IsSelect():
+			n += 2
 		}
 	}
 	return n
 }
 
-// isRecursiveCandidate checks if fn is a small self-recursive function suitable for 1-level unrolling.
+// isRecursiveCandidate checks if fn is a small self-recursive function suitable for unrolling.
 func isRecursiveCandidate(fn *ir.Func, fnIdx int) bool {
 	if fn == nil || len(fn.Code) == 0 || inlineSize(fn.Code) > 30 {
 		return false
@@ -153,12 +173,7 @@ func isRecursiveCandidate(fn *ir.Func, fnIdx int) bool {
 		}
 	}
 
-	if numSelfCalls == 0 || numSelfCalls > 4 {
-		return false
-	}
-
-	projectedSlots := fn.Out.FrameSlots * (1 + numSelfCalls)
-	return projectedSlots <= MaxCallerFrameSlots
+	return numSelfCalls > 0 && numSelfCalls <= 4
 }
 
 func cloneFunc(fn *ir.Func) *ir.Func {

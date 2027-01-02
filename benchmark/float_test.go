@@ -59,6 +59,19 @@ func BenchmarkFSqrtWazero(b *testing.B) {
 	}
 }
 
+func BenchmarkFSqrtWago(b *testing.B) {
+	b.ReportAllocs()
+	for i := 0; i < b.N; i++ {
+		res, err := wagoFSqrt.Invoke(fsqrtBits)
+		if err != nil {
+			b.Fatal(err)
+		}
+		if res[0] != math.Float64bits(fsqrtExpected) {
+			b.Fatalf("unexpected: %x", res[0])
+		}
+	}
+}
+
 func BenchmarkFSqrtMax(b *testing.B) {
 	b.ReportAllocs()
 	for i := 0; i < b.N; i++ {
@@ -114,6 +127,19 @@ func BenchmarkFMulWazero(b *testing.B) {
 	}
 }
 
+func BenchmarkFMulWago(b *testing.B) {
+	b.ReportAllocs()
+	for i := 0; i < b.N; i++ {
+		res, err := wagoFMul.Invoke(floatBitsA, floatBitsB)
+		if err != nil {
+			b.Fatal(err)
+		}
+		if res[0] != math.Float64bits(fmulExpected) {
+			b.Fatalf("unexpected: %x", res[0])
+		}
+	}
+}
+
 func BenchmarkFMulMax(b *testing.B) {
 	b.ReportAllocs()
 	for i := 0; i < b.N; i++ {
@@ -143,6 +169,19 @@ func BenchmarkFAddWazero(b *testing.B) {
 	b.ReportAllocs()
 	for i := 0; i < b.N; i++ {
 		res, err := wazeroFAdd.Call(ctx, floatBitsA, floatBitsB)
+		if err != nil {
+			b.Fatal(err)
+		}
+		if res[0] != math.Float64bits(faddExpected) {
+			b.Fatalf("unexpected: %x", res[0])
+		}
+	}
+}
+
+func BenchmarkFAddWago(b *testing.B) {
+	b.ReportAllocs()
+	for i := 0; i < b.N; i++ {
+		res, err := wagoFAdd.Invoke(floatBitsA, floatBitsB)
 		if err != nil {
 			b.Fatal(err)
 		}
@@ -190,6 +229,19 @@ func BenchmarkFSubWazero(b *testing.B) {
 	}
 }
 
+func BenchmarkFSubWago(b *testing.B) {
+	b.ReportAllocs()
+	for i := 0; i < b.N; i++ {
+		res, err := wagoFSub.Invoke(floatBitsA, floatBitsB)
+		if err != nil {
+			b.Fatal(err)
+		}
+		if res[0] != math.Float64bits(fsubExpected) {
+			b.Fatalf("unexpected: %x", res[0])
+		}
+	}
+}
+
 func BenchmarkFSubMax(b *testing.B) {
 	b.ReportAllocs()
 	for i := 0; i < b.N; i++ {
@@ -219,6 +271,19 @@ func BenchmarkFDivWazero(b *testing.B) {
 	b.ReportAllocs()
 	for i := 0; i < b.N; i++ {
 		res, err := wazeroFDiv.Call(ctx, floatBitsA, floatBitsB)
+		if err != nil {
+			b.Fatal(err)
+		}
+		if res[0] != math.Float64bits(fdivExpected) {
+			b.Fatalf("unexpected: %x", res[0])
+		}
+	}
+}
+
+func BenchmarkFDivWago(b *testing.B) {
+	b.ReportAllocs()
+	for i := 0; i < b.N; i++ {
+		res, err := wagoFDiv.Invoke(floatBitsA, floatBitsB)
 		if err != nil {
 			b.Fatal(err)
 		}

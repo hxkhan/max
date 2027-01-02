@@ -8,8 +8,9 @@ import '../styles/home.css';
 const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
 const bars = [
   { name: 'Max', ns: 7.5, top: true },
-  { name: 'wazero', ns: 33.2 },
-  { name: 'cgo', ns: 36.1 },
+  { name: 'wago', ns: 10.0 },
+  { name: 'wazero', ns: 15.0 },
+  { name: 'cgo', ns: 25.4 },
 ];
 const quickStart = `engine, _ := max.NewEngine()
 defer engine.Close()
@@ -49,13 +50,13 @@ const longest = Math.max(...bars.map((bar) => bar.ns));
         <div class="bars">
           {bars.map((bar) => (
             <div class:list={['bar', { top: bar.top }]}>
-              <div><span>{bar.name}</span><span>{bar.ns}</span></div>
+              <div><span>{bar.name}</span><span>{bar.ns.toFixed(1)}</span></div>
               <i style={`width: ${((bar.ns / longest) * 100).toFixed(1)}%`} />
             </div>
           ))}
         </div>
         <p>
-          Intel Core i5-13400F. 0 bytes and 0 allocations per call for Max.{' '}
+          Intel Core i5-13400F, each called in its fastest way. Max allocates nothing per call.{' '}
           <a href={`${base}benchmarks/results/`}>All benchmarks</a>
         </p>
       </figure>

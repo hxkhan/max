@@ -18,12 +18,12 @@ func (b *Backend) assembleInst(instIdx int, inst ir.Inst, currentRax int32) {
 		a2 = inst.Args[1]
 	}
 
-	// Conditional jumps and Sets carry their comparison: emit it, then the jcc or setcc
-	// that reads the flags. Nothing else may run in between.
-	if inst.Kind.IsCondJump() || inst.Kind.IsSet() {
+	// Conditional jumps, Sets and selects carry their comparison: emit it, then the jcc,
+	// setcc or cmov that reads the flags. Nothing that writes them may run in between.
+	if inst.Kind.IsCondJump() || inst.Kind.IsSet() || inst.Kind.IsSelect() {
 		x, y, is64 := inst.CmpOperands()
 		b.assembleIntCmp(is64, x, y)
-		b.assembleConditional(inst)
+		b.assembleConditional(instIdx, inst)
 		return
 	}
 
@@ -99,7 +99,8 @@ func (b *Backend) assembleInst(instIdx int, inst ir.Inst, currentRax int32) {
 		b.assembleMemoryControl(instIdx, inst)
 	case ir.InstTableOp:
 		b.assembleTableOp(instIdx, inst)
-	case ir.InstMemoryCopy, ir.InstMemoryFill, ir.InstMemoryInit, ir.InstDataDrop:
+	case ir.InstMemoryCopy, ir.InstMemoryFill, ir.InstTryMemoryCopy, ir.InstTryMemoryFill,
+		ir.InstMemoryInit, ir.InstDataDrop:
 		b.assembleMemoryBulk(instIdx, inst)
 
 	// Globals
@@ -191,67 +192,46 @@ func (b *Backend) assembleInst(instIdx int, inst ir.Inst, currentRax int32) {
 
 }
 
-// assembleConditional emits the jump or the set of inst, a conditional jump or Set, for
-// the flags of its comparison.
-func (b *Backend) assembleConditional(inst ir.Inst) {
-	a := b.asm
-	if inst.Kind.IsSet() {
-		a.SetccReg(setccOp(inst.Kind), amd64.RAX)
-		a.MovzblRegReg(amd64.RAX, amd64.RAX)
+// assembleConditional emits the jump, the set or the select of inst, at code[i], for the
+// flags of its comparison.
+func (b *Backend) assembleConditional(i int, inst ir.Inst) {
+	switch {
+	case inst.Kind.IsSet():
+		b.asm.SetccReg(0x90|uint8(condCode(inst.Kind)), amd64.RAX)
+		b.asm.MovzblRegReg(amd64.RAX, amd64.RAX)
 		b.storeReg32(amd64.RAX, inst.Dst)
 		b.setRaxReg(int32(inst.Dst.Value), false)
-		return
-	}
-	target := inst.Args[0].Value
-	switch inst.Kind {
-	case ir.InstJumpGtEq:
-		a.Jge(target)
-	case ir.InstJumpGt:
-		a.Jgt(target)
-	case ir.InstJumpLtEq:
-		a.Jle(target)
-	case ir.InstJumpLt:
-		a.Jlt(target)
-	case ir.InstJumpEqual:
-		a.Je(target)
-	case ir.InstJumpNotEqual:
-		a.Jne(target)
-	case ir.InstJumpAbove:
-		a.Ja(target)
-	case ir.InstJumpAboveEq:
-		a.Jae(target)
-	case ir.InstJumpBelow:
-		a.Jb(target)
-	case ir.InstJumpBelowEq:
-		a.Jbe(target)
+	case inst.Kind.IsSelect():
+		b.assembleSelect(i, inst)
 	default:
-		panic(unsupported(inst.Kind))
+		b.asm.Jcc(condCode(inst.Kind), inst.Args[0].Value)
 	}
 }
 
-// setccOp returns the second opcode byte of the setcc of a Set.
-func setccOp(k ir.InstKind) uint8 {
+// condCode returns the condition of the flags, after a compare of a with b, for the
+// conditional jump or the Set k.
+func condCode(k ir.InstKind) amd64.Cond {
 	switch k {
-	case ir.InstSetEq:
-		return 0x94
-	case ir.InstSetNe:
-		return 0x95
-	case ir.InstSetLtS:
-		return 0x9C
-	case ir.InstSetGeS:
-		return 0x9D
-	case ir.InstSetLeS:
-		return 0x9E
-	case ir.InstSetGtS:
-		return 0x9F
-	case ir.InstSetLtU:
-		return 0x92
-	case ir.InstSetGeU:
-		return 0x93
-	case ir.InstSetLeU:
-		return 0x96
-	case ir.InstSetGtU:
-		return 0x97
+	case ir.InstJumpEqual, ir.InstSetEq:
+		return amd64.CondE
+	case ir.InstJumpNotEqual, ir.InstSetNe:
+		return amd64.CondNE
+	case ir.InstJumpLt, ir.InstSetLtS:
+		return amd64.CondL
+	case ir.InstJumpGtEq, ir.InstSetGeS:
+		return amd64.CondGE
+	case ir.InstJumpLtEq, ir.InstSetLeS:
+		return amd64.CondLE
+	case ir.InstJumpGt, ir.InstSetGtS:
+		return amd64.CondG
+	case ir.InstJumpBelow, ir.InstSetLtU:
+		return amd64.CondB
+	case ir.InstJumpAboveEq, ir.InstSetGeU:
+		return amd64.CondAE
+	case ir.InstJumpBelowEq, ir.InstSetLeU:
+		return amd64.CondBE
+	case ir.InstJumpAbove, ir.InstSetGtU:
+		return amd64.CondA
 	}
 	panic(unsupported(k))
 }

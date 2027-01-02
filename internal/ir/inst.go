@@ -29,6 +29,9 @@ func (inst Inst) String() string {
 	return buf.String()
 }
 
+// MinTryBytes is the fewest bytes InstTryMemoryCopy and InstTryMemoryFill are for.
+const MinTryBytes = 16
+
 // InstKind describes instruction operation.
 // It can be treated as an "opcode" of IR abstract machine.
 type InstKind int
@@ -143,6 +146,10 @@ const (
 	InstSetLeU
 	InstSetGeU
 
+	// Dst = one of two integers, by a comparison of two others (see NewSelect).
+	InstI32Select
+	InstI64Select
+
 	// Linear Memory instructions
 	// Loads: Dst = target slot, Args[0] = addr, Args[1] = static offset
 	InstI32Load
@@ -172,6 +179,10 @@ const (
 	InstMemoryGrow
 	InstMemoryCopy
 	InstMemoryFill
+	// InstTryMemoryCopy and InstTryMemoryFill are the two above for MinTryBytes or more,
+	// with Dst = 1. Out of bounds they do nothing but set Dst = 0.
+	InstTryMemoryCopy
+	InstTryMemoryFill
 	InstMemoryInit
 	InstDataDrop
 	// InstTableOp is a table operation that Go performs: Args[0] is the operation

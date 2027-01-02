@@ -147,19 +147,19 @@ max run app.wasm -- --verbose          # flags after -- go to the program
 
 ## Performance
 
-Measured on an Intel Core i5-13400F, pinned to its P-cores. The benchmark package compares pure Go, cgo, [wazero](https://wazero.io) and Max:
+Against two other WebAssembly compilers written in Go, [wazero](https://wazero.io) (v1.12.0) and [wago](https://wago.sh) (v0.1.0-beta.20), and against Go and C doing the same work without WebAssembly. Lower is better, and the fastest of the three runtimes is in bold:
 
-```
-BenchmarkAddGo-12              1000000000         0.1200 ns/op       0 B/op       0 allocs/op
-BenchmarkAddCGo-12               34476516          36.13 ns/op       0 B/op       0 allocs/op
-BenchmarkAddWazero-12            34154365          33.21 ns/op      32 B/op       2 allocs/op
-BenchmarkAddMax-12              161389498          7.458 ns/op       0 B/op       0 allocs/op
+| | Go | C through cgo | wazero | wago | Max |
+|---|---:|---:|---:|---:|---:|
+| one call of `add(a, b)` | 0.15 ns | 25.4 ns | 15.0 ns | 10.0 ns | **7.5 ns** |
+| `fib(20)`, recursive | 29.6 µs | 10.2 µs | 37.0 µs | **19.3 µs** | 19.4 µs |
+| sum 1,000 integers in memory | 254 ns | 262 ns | 741 ns | **227 ns** | 359 ns |
+| fill 1,000 integers | 256 ns | 151 ns | 731 ns | **200 ns** | 320 ns |
+| QuickJS: `fib(32)` in JavaScript | | | 483 ms | 318 ms | **236 ms** |
+| QuickJS: sort 50,000 numbers | | | 64.4 ms | 44.6 ms | **31.3 ms** |
+| QuickJS: match a regular expression | | | 40.1 ms | 19.3 ms | **14.6 ms** |
 
-BenchmarkFib20Go-12                 47773          25.34 µs/op       0 B/op       0 allocs/op
-BenchmarkFib20CGo-12                86094          13.96 µs/op       0 B/op       0 allocs/op
-BenchmarkFib20Wazero-12             32391          35.64 µs/op      16 B/op       2 allocs/op
-BenchmarkFib20Max-12                51816          23.07 µs/op       0 B/op       0 allocs/op
-```
+Medians on Linux (WSL 2) on an Intel Core i5-13400F, 1 January 2027. wago vectorizes simple array loops on Linux, where it is at its best; on Windows it takes longer than Max in every row. The [benchmarks page](https://max.hxkhan.dev/benchmarks/results/) has the Windows numbers, more programs and how to run them.
 
 A larger workload is SQLite, driven by [go-sqlite-bench](https://github.com/cvilsmeier/go-sqlite-bench). The Max column is SQLite compiled to WebAssembly and run by Max, under a port of the ncruces driver. Medians of five interleaved runs, in milliseconds, on Windows on an i5-13400F, 26 December 2026:
 

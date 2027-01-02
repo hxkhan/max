@@ -92,6 +92,7 @@ max/
 │   ├── compiler/          # Target-neutral compiler driver, code layout, and backend interfaces
 │   │   ├── regalloc/      # Register allocator, shared by backends: a backend describes its registers
 │   │   ├── bounds/        # Tracks which memory accesses are already proved in bounds
+│   │   ├── condmove/      # Decides between a conditional move and a branch
 │   │   ├── divmagic/      # Magic numbers for division by a constant
 │   │   ├── amd64/         # amd64 code generator
 │   │   └── arm64/         # arm64 code generator
@@ -114,7 +115,7 @@ max/
 │   ├── differential/      # Generated modules run under Max and under the wazero interpreter, and compared
 │   └── testdata/          # Modules those tests load
 │
-├── benchmark/             # A separate Go module: micro-benchmarks beside wazero, Go and C
+├── benchmark/             # A separate Go module: micro-benchmarks beside wazero, wago, Go and C
 ├── examples/              # Example modules (math, faulty, qjs, sqlite) and aot/, a host of an AOT image
 ├── testdata/              # Modules the root package's tests load
 └── docs/                  # This documentation

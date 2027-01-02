@@ -20,9 +20,9 @@ import (
 // allocator need not treat the instruction as a call.
 
 // bulkBounds leaves the length in tmpC and each offset's address in its register,
-// after trapping unless [offset, offset+n) is in the memory. It writes X0 and tmpAddr.
+// after going to fail unless [offset, offset+n) is in the memory. It writes X0 and tmpAddr.
 // A constant n is returned for the emitter to pick its case at compile time, else -1.
-func (b *Backend) bulkBounds(n ir.Arg, offs ...struct {
+func (b *Backend) bulkBounds(fail int64, n ir.Arg, offs ...struct {
 	arg ir.Arg
 	reg uint8
 }) (constN int64) {
@@ -31,7 +31,6 @@ func (b *Backend) bulkBounds(n ir.Arg, offs ...struct {
 	if isConst(n) {
 		constN = int64(uint32(n.Value))
 	}
-	trap := b.getTrapLabel(abi.TrapCodeMemoryOutOfBounds)
 	b.loadInt(n, false, tmpC)
 	for _, o := range offs {
 		b.loadInt(o.arg, false, o.reg)
@@ -40,12 +39,33 @@ func (b *Backend) bulkBounds(n ir.Arg, offs ...struct {
 	for _, o := range offs {
 		a.Add(true, regRet, o.reg, tmpC)
 		a.Cmp(true, regRet, tmpAddr)
-		b.jcc(arm64.HI, trap)
+		b.jcc(arm64.HI, fail)
 	}
 	for _, o := range offs {
 		a.Add(true, o.reg, o.reg, regMem)
 	}
 	return constN
+}
+
+// bulkFail returns the label a bulk instruction goes to when it is out of bounds, and
+// whether it is one of the two that try.
+func (b *Backend) bulkFail(inst ir.Inst) (fail int64, try bool) {
+	if inst.Kind == ir.InstTryMemoryCopy || inst.Kind == ir.InstTryMemoryFill {
+		return b.nextLabel(), true
+	}
+	return b.getTrapLabel(abi.TrapCodeMemoryOutOfBounds), false
+}
+
+// emitTryResult ends an InstTryMemoryCopy or InstTryMemoryFill: falling into it is
+// success, and fail is the label to go to otherwise.
+func (b *Backend) emitTryResult(dst ir.Arg, fail int64) {
+	end := b.nextLabel()
+	b.asm.Movz(false, regRet, 1, 0)
+	b.asm.B(end)
+	b.asm.Label(fail)
+	b.asm.Movz(false, regRet, 0, 0)
+	b.asm.Label(end)
+	b.putInt(dst, regRet, false)
 }
 
 // bulkCase says which moves copy or fill n bytes.
@@ -80,9 +100,9 @@ func bulkCaseOf(n int64) bulkCase {
 }
 
 // emitBulkCases emits the compare-and-branch tree over tmpC that dispatches to the
-// cases, calling emit for each, or just the one for a constant n. done is the label
-// after the operation.
-func (b *Backend) emitBulkCases(constN int64, done int64, emit func(bulkCase)) {
+// cases, calling emit for each, or just the one for a constant n, or, to try, those for
+// ir.MinTryBytes or more. done is the label after the operation.
+func (b *Backend) emitBulkCases(constN int64, try bool, done int64, emit func(bulkCase)) {
 	if constN >= 0 {
 		emit(bulkCaseOf(constN))
 		return
@@ -91,6 +111,13 @@ func (b *Backend) emitBulkCases(constN int64, done int64, emit func(bulkCase)) {
 	big := b.nextLabel()
 	a.CmpImm(true, tmpC, 32)
 	b.jcc(arm64.HI, big)
+	if try {
+		emit(bulk16)
+		a.B(done)
+		a.Label(big)
+		emit(bulkBig)
+		return
+	}
 	for _, c := range []struct {
 		min  uint32
 		kind bulkCase
@@ -126,7 +153,8 @@ func (b *Backend) emitMemoryCopy(inst ir.Inst) {
 	a := b.asm
 	dst, src, n := inst.Args[0], inst.Args[1], inst.Args[2]
 	const s, d = tmpA, tmpB
-	constN := b.bulkBounds(n, struct {
+	fail, try := b.bulkFail(inst)
+	constN := b.bulkBounds(fail, n, struct {
 		arg ir.Arg
 		reg uint8
 	}{src, s}, struct {
@@ -135,7 +163,7 @@ func (b *Backend) emitMemoryCopy(inst ir.Inst) {
 	}{dst, d})
 	// s = source address, d = destination address, tmpC = n.
 	done := b.nextLabel()
-	b.emitBulkCases(constN, done, func(c bulkCase) {
+	b.emitBulkCases(constN, try, done, func(c bulkCase) {
 		switch c {
 		case bulkNone:
 		case bulk1:
@@ -185,6 +213,9 @@ func (b *Backend) emitMemoryCopy(inst ir.Inst) {
 		}
 	})
 	a.Label(done)
+	if try {
+		b.emitTryResult(inst.Dst, fail)
+	}
 }
 
 // emitCopyBlocks copies all but the last 1 to 16 of the tmpC bytes (more than 32) at s
@@ -242,7 +273,8 @@ func (b *Backend) emitMemoryFill(inst ir.Inst) {
 	a := b.asm
 	dst, val, n := inst.Args[0], inst.Args[1], inst.Args[2]
 	const d = tmpB
-	constN := b.bulkBounds(n, struct {
+	fail, try := b.bulkFail(inst)
+	constN := b.bulkBounds(fail, n, struct {
 		arg ir.Arg
 		reg uint8
 	}{dst, d})
@@ -254,7 +286,7 @@ func (b *Backend) emitMemoryFill(inst ir.Inst) {
 		a.FmovFromFloat(true, tmpA, vecA)
 	}
 	done := b.nextLabel()
-	b.emitBulkCases(constN, done, func(c bulkCase) {
+	b.emitBulkCases(constN, try, done, func(c bulkCase) {
 		switch c {
 		case bulkNone:
 		case bulk1:
@@ -291,4 +323,7 @@ func (b *Backend) emitMemoryFill(inst ir.Inst) {
 		}
 	})
 	a.Label(done)
+	if try {
+		b.emitTryResult(inst.Dst, fail)
+	}
 }

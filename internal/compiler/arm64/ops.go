@@ -6,6 +6,7 @@ import (
 
 	"github.com/hxkhan/max/internal/abi"
 	"github.com/hxkhan/max/internal/asm/arm64"
+	"github.com/hxkhan/max/internal/compiler/condmove"
 	"github.com/hxkhan/max/internal/compiler/divmagic"
 	"github.com/hxkhan/max/internal/ir"
 	"github.com/hxkhan/max/internal/platform"
@@ -33,6 +34,11 @@ func (b *Backend) assembleInst(instIdx int, inst ir.Inst) {
 		d := b.dstInt(dst, regRet)
 		a.Cset(d, condOf(k))
 		b.putInt(dst, d, false)
+		return
+	case k.IsSelect():
+		x, y, is64 := inst.CmpOperands()
+		b.compare(is64, x, y)
+		b.assembleSelect(instIdx, inst)
 		return
 	}
 
@@ -93,9 +99,9 @@ func (b *Backend) assembleInst(instIdx int, inst ir.Inst) {
 		b.helperExit(instIdx, abi.TrapCodeMemoryGrow, inst.Args[:1])
 		b.mem(arm64.Ldrx, regMem, regEnv, abi.OffsetMemBase)
 		b.putInt(dst, regRet, false)
-	case ir.InstMemoryCopy:
+	case ir.InstMemoryCopy, ir.InstTryMemoryCopy:
 		b.emitMemoryCopy(inst)
-	case ir.InstMemoryFill:
+	case ir.InstMemoryFill, ir.InstTryMemoryFill:
 		b.emitMemoryFill(inst)
 	case ir.InstMemoryInit:
 		b.helperExit(instIdx, abi.TrapCodeMemoryInit, inst.Args[:4])
@@ -221,6 +227,39 @@ func condOf(k ir.InstKind) arm64.Cond {
 		return arm64.LS
 	}
 	panic(unsupported(k))
+}
+
+// assembleSelect emits the select inst, at code[i], for the flags of its comparison: as a
+// conditional select, or as a branch over a move (see package condmove).
+func (b *Backend) assembleSelect(i int, inst ir.Inst) {
+	a := b.asm
+	is64 := inst.Kind == ir.InstI64Select
+	ifTrue, ifFalse, kind := inst.SelectOperands()
+	cond := condOf(kind)
+	use := func(arg ir.Arg, scratch uint8) uint8 {
+		if isConst(arg) && constOf(arg, is64) == 0 {
+			return arm64.ZR
+		}
+		return b.useInt(arg, is64, scratch)
+	}
+	rt, rf := use(ifTrue, tmpA), use(ifFalse, tmpB)
+	d := b.dstInt(inst.Dst, regRet)
+	if b.opts.DisableCondMoves || condmove.Chases(b.fn.Code, i) {
+		if rt == d {
+			rt, rf = rf, rt
+			cond = cond.Invert()
+		}
+		if rf != d {
+			a.Mov(is64, d, rf)
+		}
+		skip := b.nextLabel()
+		b.jcc(cond.Invert(), skip)
+		a.Mov(is64, d, rt)
+		a.Label(skip)
+	} else {
+		a.Csel(is64, d, rt, rf, cond)
+	}
+	b.putInt(inst.Dst, d, is64)
 }
 
 // compare sets the flags of x - y.
